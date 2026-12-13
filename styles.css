@@ -1187,3 +1187,52 @@ li.task.swipe-later { background: color-mix(in srgb, #c0703a 18%, var(--surface)
   --spring: cubic-bezier(.2, .8, .3, 1);
   --spring: linear(0.000 0.0%, 0.079 4.2%, 0.267 8.3%, 0.499 12.5%, 0.725 16.7%, 0.914 20.8%, 1.051 25.0%, 1.133 29.2%, 1.167 33.3%, 1.164 37.5%, 1.136 41.7%, 1.098 45.8%, 1.057 50.0%, 1.021 54.2%, 0.994 58.3%, 0.976 62.5%, 0.967 66.7%, 0.965 70.8%, 0.969 75.0%, 0.975 79.2%, 0.982 83.3%, 0.989 87.5%, 0.994 91.7%, 0.998 95.8%, 1.000 100.0%);
 }
+
+/* Composer: a dark bar with a round start mark, the text field, a send arrow, and option chips below */
+form.composer { padding: 12px 14px; border-radius: 20px; gap: 10px; }
+.compose-row { display: flex; align-items: center; gap: 12px; }
+.compose-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); flex: none; }
+form.composer .compose-row input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 10px 0;
+  font-size: 1rem;
+}
+.send {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 1.3rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.compose-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip {
+  font: inherit;
+  font-size: .9rem;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.chip[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+
+/* Landscape achievements: two columns, and the 28-day map shows as two rows of 14 */
+@media (orientation: landscape) and (max-height: 560px) {
+  #page-achievements:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+  }
+  .heat { grid-template-columns: repeat(14, minmax(0, 1fr)); }
+}

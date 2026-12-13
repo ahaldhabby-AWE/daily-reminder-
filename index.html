@@ -39,11 +39,18 @@
     <!-- Section 1: daily tasks -->
     <section class="page" id="page-tasks" data-page="tasks" aria-label="المهام">
       <!-- Add a task: the first thing on the page -->
-      <form class="add" id="form">
-        <input type="text" id="text" placeholder="ماذا تريد أن تنجز؟" maxlength="120" required>
-        <div class="row">
+      <form class="add composer" id="form">
+        <div class="compose-row">
+          <span class="compose-dot" aria-hidden="true"></span>
+          <input type="text" id="text" placeholder="أضف مهمة..." maxlength="120" required>
+          <button class="send" type="submit" aria-label="أضف المهمة">↑</button>
+        </div>
+        <div class="compose-chips">
+          <button type="button" class="chip" id="chipTime" aria-pressed="false">الموعد</button>
+          <button type="button" class="chip" id="chipRepeat" aria-pressed="false">التكرار</button>
+        </div>
+        <div class="row" id="timeRow" hidden>
           <input type="time" id="time" aria-label="وقت المهمة">
-          <button class="btn" type="submit">أضف</button>
         </div>
         <!-- Repeat options are kept in the code but hidden here; they still appear when editing a task -->
         <div class="seg repeat-seg" id="repeatSeg" role="group" aria-label="التكرار" hidden>

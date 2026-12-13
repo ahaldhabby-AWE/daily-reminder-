@@ -1435,6 +1435,21 @@
     });
   });
 
+  // Composer chips: show or hide the time field and the repeat options
+  var chipTime = document.getElementById("chipTime");
+  var chipRepeat = document.getElementById("chipRepeat");
+  var timeRow = document.getElementById("timeRow");
+  var repeatSeg = document.getElementById("repeatSeg");
+  chipTime.addEventListener("click", function () {
+    timeRow.hidden = !timeRow.hidden;
+    chipTime.setAttribute("aria-pressed", String(!timeRow.hidden));
+    if (!timeRow.hidden) el.time.focus();
+  });
+  chipRepeat.addEventListener("click", function () {
+    repeatSeg.hidden = !repeatSeg.hidden;
+    chipRepeat.setAttribute("aria-pressed", String(!repeatSeg.hidden));
+  });
+
   // Smart default: the first time the add field is focused, the time is set to the next full hour
   el.text.addEventListener("focus", function () {
     if (el.time.value) return;
