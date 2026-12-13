@@ -151,6 +151,10 @@
           <button type="button" class="pal-btn" data-pal="green" style="--sw:#2e6a4e" aria-pressed="true">أخضر</button>
           <button type="button" class="pal-btn" data-pal="blue" style="--sw:#2b5f8a" aria-pressed="false">أزرق</button>
           <button type="button" class="pal-btn" data-pal="warm" style="--sw:#8a5a2b" aria-pressed="false">بني دافئ</button>
+          <button type="button" class="pal-btn" data-pal="deep" style="--sw:#6ea8fe" aria-pressed="false">ليلي عميق</button>
+          <button type="button" class="pal-btn" data-pal="paper" style="--sw:#7a4e2d" aria-pressed="false">ورقي</button>
+          <button type="button" class="pal-btn" data-pal="forest" style="--sw:#2f6b3a" aria-pressed="false">الغابة</button>
+          <button type="button" class="pal-btn" data-pal="sunset" style="--sw:#c4532f" aria-pressed="false">الغروب</button>
         </div>
       </section>
 
@@ -162,6 +166,27 @@
           <button type="button" data-set="size" data-val="normal" aria-pressed="true">عادي</button>
           <button type="button" data-set="size" data-val="large" aria-pressed="false">كبير</button>
         </div>
+        <p class="note">نوع الخط</p>
+        <div class="seg">
+          <button type="button" data-set="font" data-val="tajawal" aria-pressed="true">تاجوال</button>
+          <button type="button" data-set="font" data-val="system" aria-pressed="false">خط الجهاز</button>
+        </div>
+        <p class="note">شكل البطاقات</p>
+        <div class="seg">
+          <button type="button" data-set="radius" data-val="round" aria-pressed="true">مستديرة</button>
+          <button type="button" data-set="radius" data-val="sharp" aria-pressed="false">حادة</button>
+        </div>
+        <p class="note">الظل</p>
+        <div class="seg">
+          <button type="button" data-set="shadow" data-val="none" aria-pressed="true">بلا ظل</button>
+          <button type="button" data-set="shadow" data-val="soft" aria-pressed="false">خفيف</button>
+          <button type="button" data-set="shadow" data-val="deep" aria-pressed="false">عميق</button>
+        </div>
+        <p class="note">كثافة العرض</p>
+        <div class="seg">
+          <button type="button" data-set="density" data-val="comfy" aria-pressed="true">مريحة</button>
+          <button type="button" data-set="density" data-val="compact" aria-pressed="false">مضغوطة</button>
+        </div>
         <label><input type="checkbox" data-toggle="reduceMotion"> تقليل الحركة في التطبيق</label>
         <label><input type="checkbox" data-toggle="wavesOn"> الخلفية المتموجة</label>
         <label><input type="checkbox" data-toggle="skyOn"> النجوم المتلألئة</label>
@@ -172,6 +197,24 @@
         <label><input type="checkbox" data-toggle="haptics"> اهتزاز خفيف عند الإنجاز</label>
         <label><input type="checkbox" data-toggle="confetti"> احتفال بالقصاصات عند إنجاز كل المهام</label>
         <label><input type="checkbox" data-toggle="quiet"> ساعات الهدوء: لا تذكيرات من 11 مساءً حتى 7 صباحًا</label>
+        <p class="note">التقويم</p>
+        <div class="seg">
+          <button type="button" data-set="calendar" data-val="gregory" aria-pressed="true">ميلادي</button>
+          <button type="button" data-set="calendar" data-val="hijri" aria-pressed="false">هجري</button>
+        </div>
+        <label><input type="checkbox" data-toggle="tint"> تلوين بطاقة الإنجاز حسب التقدم</label>
+        <p class="note">سرعة صوت القراءة</p>
+        <div class="seg">
+          <button type="button" data-set="voiceRate" data-val="slow" aria-pressed="false">بطيء</button>
+          <button type="button" data-set="voiceRate" data-val="normal" aria-pressed="true">عادي</button>
+          <button type="button" data-set="voiceRate" data-val="fast" aria-pressed="false">سريع</button>
+        </div>
+        <p class="note">بداية الأسبوع في التقرير:</p>
+        <div class="seg">
+          <button type="button" data-set="weekStart" data-val="6" aria-pressed="true">السبت</button>
+          <button type="button" data-set="weekStart" data-val="0" aria-pressed="false">الأحد</button>
+          <button type="button" data-set="weekStart" data-val="1" aria-pressed="false">الاثنين</button>
+        </div>
         <p class="note">تظهر "أول مهمة في يومك" حتى الساعة:</p>
         <div class="seg">
           <button type="button" data-set="cutoff" data-val="10" aria-pressed="false">10 صباحًا</button>
@@ -192,6 +235,7 @@
         <h2>البيانات</h2>
         <div class="actions-row">
           <button type="button" class="btn-ghost" id="exportBtn">تصدير نسخة احتياطية</button>
+          <button type="button" class="btn-ghost" id="exportSettingsBtn">تصدير الإعدادات وحدها</button>
           <button type="button" class="btn-ghost" id="importBtn">استيراد نسخة</button>
           <button type="button" class="btn-ghost" id="installBtn" hidden>تثبيت التطبيق</button>
         </div>

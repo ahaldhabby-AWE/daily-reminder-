@@ -118,7 +118,7 @@
       window.speechSynthesis.cancel();
       var u = new SpeechSynthesisUtterance(text);
       u.lang = "ar-SA";
-      u.rate = 0.95;
+      u.rate = { slow: 0.8, normal: 0.95, fast: 1.15 }[pref("voiceRate")] || 0.95;
       window.speechSynthesis.speak(u);
       return true;
     } catch (e) {
@@ -162,7 +162,22 @@
   /* ---------- Weekly report and challenge ---------- */
   function renderReport() {
     var r = store.weeklyReport();
-    el.reportTotal.textContent = r.total + " مهمة منجزة خلال 7 أيام";
+
+    // Calendar week: starts on the chosen day and runs for seven days. Future days stay empty.
+    var history = store.snapshot().progress.history || {};
+    var today = new Date();
+    var sinceStart = (today.getDay() - pref("weekStart") + 7) % 7;
+    r.days = [];
+    r.total = 0;
+    for (var i = 0; i < 7; i++) {
+      var d = new Date(today);
+      d.setDate(today.getDate() - sinceStart + i);
+      var key = Store.fmtDay(d);
+      var count = i <= sinceStart ? (history[key] || 0) : 0;
+      r.total += count;
+      r.days.push({ day: key, count: count });
+    }
+    el.reportTotal.textContent = r.total + " مهمة منجزة هذا الأسبوع";
 
     var max = 1;
     r.days.forEach(function (d) { if (d.count > max) max = d.count; });
@@ -387,6 +402,13 @@
     // Progress ring and the next task in line
     var pct = total ? doneCount / total : 0;
     ringEl.style.strokeDashoffset = String(RING_C * (1 - pct));
+    // The progress card tints slightly toward the accent as the day fills up
+    var progressCard = document.querySelector("#page-tasks .progress");
+    if (progressCard) {
+      progressCard.style.background = pref("tint")
+        ? "linear-gradient(135deg, var(--surface), color-mix(in srgb, var(--accent) " + Math.round(pct * 18) + "%, var(--surface)))"
+        : "";
+    }
     var next = store.pendingTasks()[0];
     nextEl.textContent = next
       ? "التالية: " + next.text + (next.time ? " · " + next.time : "")
@@ -482,7 +504,12 @@
     body.textContent = t.text;
 
     var parts = [];
+    // A task whose time has passed and is still open gets a calm warning mark
+    var nowStr = pad2(new Date().getHours()) + ":" + pad2(new Date().getMinutes());
+    var late = !done && !!t.time && t.time < nowStr;
+    if (late) li.classList.add("late");
     if (t.time) parts.push(t.time);
+    if (late) parts.push("متأخرة");
     if (t.daily) parts.push("يومية");
     if (parts.length) {
       var meta = document.createElement("span");
@@ -643,7 +670,7 @@
   var UI_KEY = "daily-reminder-v2-ui";
   var TABS = ["tasks", "achievements", "settings"];
   var MODES = ["system", "light", "dark"];
-  var PALETTES = ["green", "blue", "warm"];
+  var PALETTES = ["green", "blue", "warm", "deep", "paper", "forest", "sunset"];
 
   function readUi() {
     try { return JSON.parse(storage.getItem(UI_KEY)) || {}; } catch (e) { return {}; }
@@ -830,8 +857,43 @@
     haptics: true,
     confetti: true,
     cutoff: 12,
-    quiet: false
+    quiet: false,
+    density: "comfy",
+    voiceRate: "normal",
+    radius: "round",
+    shadow: "none",
+    weekStart: 6,
+    font: "tajawal",
+    calendar: "gregory",
+    tint: true
   };
+
+  // Date line: Gregorian or Hijri, following the setting
+  function renderDate() {
+    el.date.textContent = new Date().toLocaleDateString("ar", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      calendar: pref("calendar") === "hijri" ? "islamic-umalqura" : "gregory"
+    });
+  }
+
+  // Export only the look and behavior settings, never tasks or progress
+  $("exportSettingsBtn").addEventListener("click", function () {
+    var out = {};
+    PREF_KEYS.concat(["mode", "palette"]).forEach(function (k) {
+      if (ui[k] !== undefined) out[k] = ui[k];
+    });
+    var blob = new Blob([JSON.stringify({ app: "daily-reminder", type: "settings", settings: out }, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "daily-reminder-settings.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  });
   var PREF_KEYS = Object.keys(PREF_DEFAULTS);
 
   function pref(key) {
@@ -844,6 +906,11 @@
     root.setAttribute("data-motion", pref("reduceMotion") ? "reduce" : "auto");
     root.setAttribute("data-waves", pref("wavesOn") ? "on" : "off");
     root.setAttribute("data-sky", pref("skyOn") ? "on" : "off");
+    root.setAttribute("data-density", String(pref("density")));
+    root.setAttribute("data-radius", String(pref("radius")));
+    root.setAttribute("data-shadow", String(pref("shadow")));
+    root.setAttribute("data-font", String(pref("font")));
+    renderDate();
 
     document.querySelectorAll("[data-set]").forEach(function (b) {
       var key = b.getAttribute("data-set");
@@ -858,10 +925,11 @@
     b.addEventListener("click", function () {
       var key = b.getAttribute("data-set");
       var val = b.getAttribute("data-val");
-      ui[key] = key === "cutoff" ? Number(val) : val;
+      ui[key] = key === "cutoff" || key === "weekStart" ? Number(val) : val;
       writeUi(ui);
       applyPrefs();
       renderFirstTask();
+      renderReport();
     });
   });
 
@@ -928,11 +996,7 @@
   else setTimeout(hideSplash, 2600);
 
   /* ---------- Start ---------- */
-  el.date.textContent = new Date().toLocaleDateString("ar", {
-    weekday: "long",
-    day: "numeric",
-    month: "long"
-  });
+  renderDate();
 
   store.subscribe(render);
   store.subscribe(renderFocus);
