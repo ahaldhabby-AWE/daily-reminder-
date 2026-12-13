@@ -78,8 +78,29 @@
         <input type="text" id="text" placeholder="ماذا تريد أن تنجز؟" maxlength="120" required>
         <div class="row">
           <input type="time" id="time" aria-label="وقت المهمة">
-          <label><input type="checkbox" id="daily"> تتكرر يوميًا</label>
           <button class="btn" type="submit">أضف</button>
+        </div>
+        <div class="seg repeat-seg" id="repeatSeg" role="group" aria-label="التكرار">
+          <button type="button" data-repeat="once" aria-pressed="true">مرة واحدة</button>
+          <button type="button" data-repeat="daily" aria-pressed="false">يوميًا</button>
+          <button type="button" data-repeat="days" aria-pressed="false">أيام محددة</button>
+          <button type="button" data-repeat="every" aria-pressed="false">كل عدة أيام</button>
+          <button type="button" data-repeat="monthly" aria-pressed="false">شهريًا</button>
+        </div>
+        <div class="weekdays" id="weekdays" hidden>
+          <button type="button" data-day="0" aria-pressed="false">الأحد</button>
+          <button type="button" data-day="1" aria-pressed="false">الاثنين</button>
+          <button type="button" data-day="2" aria-pressed="false">الثلاثاء</button>
+          <button type="button" data-day="3" aria-pressed="false">الأربعاء</button>
+          <button type="button" data-day="4" aria-pressed="false">الخميس</button>
+          <button type="button" data-day="5" aria-pressed="false">الجمعة</button>
+          <button type="button" data-day="6" aria-pressed="false">السبت</button>
+        </div>
+        <div class="repeat-extra" id="everyBox" hidden>
+          <label>كل <input type="number" id="everyN" min="2" max="30" value="3" inputmode="numeric"> أيام</label>
+        </div>
+        <div class="repeat-extra" id="monthlyBox" hidden>
+          <label>يوم <input type="number" id="monthDay" min="1" max="31" value="1" inputmode="numeric"> من كل شهر</label>
         </div>
       </form>
 
@@ -130,16 +151,31 @@
 
     <!-- Section 3: settings, its own page -->
     <section class="page" id="page-settings" data-page="settings" aria-label="الإعدادات" hidden>
-      <section class="card">
-        <h2>التذكير والصوت</h2>
+      <details class="card group">
+        <summary><span class="group-title">التذكير والصوت</span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="group-body">
         <label><input type="checkbox" id="remindSetting"> تذكير داخل الصفحة كل 30 دقيقة</label>
         <label><input type="checkbox" id="speakSetting"> قراءة التذكير بصوت عالٍ</label>
         <label><input type="checkbox" id="notifySetting"> إشعارات النظام عندما تكون الصفحة في الخلفية</label>
         <p class="note">التذكير داخل الصفحة يعمل والصفحة مفتوحة. الإشعارات تظهر والصفحة في الخلفية فقط، وإذا أُغلق المتصفح تماماً استخدم منبهات الهاتف.</p>
-      </section>
+        </div>
+      </details>
 
-      <section class="card">
-        <h2>المظهر</h2>
+      <details class="card group">
+        <summary><span class="group-title">الملخصات والتنبيهات اليومية</span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="group-body">
+        <label><input type="checkbox" id="morningOn"> ملخص الصباح</label>
+        <label>وقت الملخص <input type="time" id="morningTime" value="08:00"></label>
+        <label><input type="checkbox" id="slotsOn"> تذكير المهام التي بلا وقت (10 صباحًا و4 عصرًا)</label>
+        <label><input type="checkbox" id="streakOn"> تنبيه السلسلة المهددة (9 مساءً)</label>
+        <button type="button" class="btn-ghost" id="testNotify">إرسال إشعار تجريبي</button>
+        <p class="note">هذه التنبيهات تعمل والصفحة مفتوحة أو في الخلفية. لا تعمل والمتصفح مغلق تمامًا.</p>
+        </div>
+      </details>
+
+      <details class="card group">
+        <summary><span class="group-title">المظهر</span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="group-body">
         <p class="note">الوضع</p>
         <div class="seg">
           <button type="button" data-mode="system" aria-pressed="true">تلقائي</button>
@@ -156,10 +192,12 @@
           <button type="button" class="pal-btn" data-pal="forest" style="--sw:#2f6b3a" aria-pressed="false">الغابة</button>
           <button type="button" class="pal-btn" data-pal="sunset" style="--sw:#c4532f" aria-pressed="false">الغروب</button>
         </div>
-      </section>
+        </div>
+      </details>
 
-      <section class="card">
-        <h2>الخط والحركة</h2>
+      <details class="card group">
+        <summary><span class="group-title">الخط والحركة</span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="group-body">
         <p class="note">حجم الخط</p>
         <div class="seg">
           <button type="button" data-set="size" data-val="small" aria-pressed="false">صغير</button>
@@ -190,10 +228,12 @@
         <label><input type="checkbox" data-toggle="reduceMotion"> تقليل الحركة في التطبيق</label>
         <label><input type="checkbox" data-toggle="wavesOn"> الخلفية المتموجة</label>
         <label><input type="checkbox" data-toggle="skyOn"> النجوم المتلألئة</label>
-      </section>
+        </div>
+      </details>
 
-      <section class="card">
-        <h2>السلوك</h2>
+      <details class="card group">
+        <summary><span class="group-title">السلوك</span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="group-body">
         <label><input type="checkbox" data-toggle="haptics"> اهتزاز خفيف عند الإنجاز</label>
         <label><input type="checkbox" data-toggle="confetti"> احتفال بالقصاصات عند إنجاز كل المهام</label>
         <p class="note">اللغة</p>
@@ -228,18 +268,22 @@
           <button type="button" data-set="cutoff" data-val="12" aria-pressed="true">12 ظهرًا</button>
           <button type="button" data-set="cutoff" data-val="14" aria-pressed="false">2 ظهرًا</button>
         </div>
-      </section>
+        </div>
+      </details>
 
-      <section class="card">
-        <h2>إعادة الضبط</h2>
+      <details class="card group">
+        <summary><span class="group-title">إعادة الضبط</span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="group-body">
         <div class="actions-row">
           <button type="button" class="btn-ghost" id="resetPrefs">إعادة الإعدادات الافتراضية</button>
           <button type="button" class="btn-ghost" id="clearGarden">مسح الحديقة</button>
         </div>
-      </section>
+        </div>
+      </details>
 
-      <section class="card">
-        <h2>البيانات</h2>
+      <details class="card group">
+        <summary><span class="group-title">البيانات</span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="group-body">
         <div class="actions-row">
           <button type="button" class="btn-ghost" id="exportBtn">تصدير نسخة احتياطية</button>
           <button type="button" class="btn-ghost" id="exportSettingsBtn">تصدير الإعدادات وحدها</button>
@@ -247,7 +291,8 @@
           <button type="button" class="btn-ghost" id="installBtn" hidden>تثبيت التطبيق</button>
         </div>
         <input type="file" id="importFile" accept="application/json,.json" hidden>
-      </section>
+        </div>
+      </details>
 
       <p class="foot">تُحفظ المهام والملصقات على هذا الجهاز فقط.</p>
     </section>
@@ -313,12 +358,43 @@
   </section>
 
   <div class="sheet-backdrop" id="sheet" hidden>
-    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetLabel">
       <div class="grip" aria-hidden="true"></div>
-      <p class="focus-label" id="sheetLabel">تفاصيل المهمة</p>
-      <h2 class="sheet-title" id="sheetTitle"></h2>
-      <p class="note" id="sheetMeta"></p>
-      <button type="button" class="btn" id="sheetClose">إغلاق</button>
+      <p class="focus-label" id="sheetLabel">تعديل المهمة</p>
+      <form id="editForm" class="edit-form">
+        <input type="text" id="editText" maxlength="120" required aria-label="نص المهمة">
+        <div class="row">
+          <input type="time" id="editTime" aria-label="وقت المهمة">
+        </div>
+        <div class="seg repeat-seg" id="editRepeatSeg" role="group" aria-label="التكرار">
+          <button type="button" data-repeat="once" aria-pressed="true">مرة واحدة</button>
+          <button type="button" data-repeat="daily" aria-pressed="false">يوميًا</button>
+          <button type="button" data-repeat="days" aria-pressed="false">أيام محددة</button>
+          <button type="button" data-repeat="every" aria-pressed="false">كل عدة أيام</button>
+          <button type="button" data-repeat="monthly" aria-pressed="false">شهريًا</button>
+        </div>
+        <div class="weekdays" id="editWeekdays" hidden>
+          <button type="button" data-day="0" aria-pressed="false">الأحد</button>
+          <button type="button" data-day="1" aria-pressed="false">الاثنين</button>
+          <button type="button" data-day="2" aria-pressed="false">الثلاثاء</button>
+          <button type="button" data-day="3" aria-pressed="false">الأربعاء</button>
+          <button type="button" data-day="4" aria-pressed="false">الخميس</button>
+          <button type="button" data-day="5" aria-pressed="false">الجمعة</button>
+          <button type="button" data-day="6" aria-pressed="false">السبت</button>
+        </div>
+        <div class="repeat-extra" id="editEveryBox" hidden>
+          <label>كل <input type="number" id="editEveryN" min="2" max="30" value="3" inputmode="numeric"> أيام</label>
+        </div>
+        <div class="repeat-extra" id="editMonthlyBox" hidden>
+          <label>يوم <input type="number" id="editMonthDay" min="1" max="31" value="1" inputmode="numeric"> من كل شهر</label>
+        </div>
+        <p class="note error" id="editError" role="alert" hidden></p>
+        <div class="sheet-actions">
+          <button type="submit" class="btn" id="editSave">حفظ</button>
+          <button type="button" class="btn-ghost" id="editCancel">إلغاء</button>
+          <button type="button" class="btn-ghost danger" id="editDelete">حذف</button>
+        </div>
+      </form>
     </div>
   </div>
 

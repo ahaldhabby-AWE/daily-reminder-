@@ -40,6 +40,61 @@
     return fmtDay(d);
   }
 
+  // Day of the week for a "YYYY-MM-DD" key: 0 = Sunday ... 6 = Saturday
+  function weekdayOf(day) {
+    return new Date(day + "T00:00:00").getDay();
+  }
+
+  // Whole days from one "YYYY-MM-DD" key to another
+  function daysBetween(a, b) {
+    var pa = a.split("-").map(Number);
+    var pb = b.split("-").map(Number);
+    return Math.round((Date.UTC(pb[0], pb[1] - 1, pb[2]) - Date.UTC(pa[0], pa[1] - 1, pa[2])) / 86400000);
+  }
+
+  // A monthly task falls on its day; in shorter months it falls on the last day of the month
+  function monthDayMatches(monthDay, day) {
+    var p = day.split("-").map(Number);
+    var lastDay = new Date(p[0], p[1], 0).getDate();
+    return p[2] === Math.min(monthDay, lastDay);
+  }
+
+  // Keeps only valid, unique weekday numbers, sorted
+  function normalizeDays(days) {
+    if (!Array.isArray(days)) return [];
+    var out = [];
+    days.forEach(function (d) {
+      var n = Number(d);
+      if (Number.isInteger(n) && n >= 0 && n <= 6 && out.indexOf(n) === -1) out.push(n);
+    });
+    return out.sort(function (a, b) { return a - b; });
+  }
+
+  // repeat: "once" | "daily" | "days" | "every" | "monthly". Older data without repeat falls back to daily/days.
+  function normalizeSchedule(data) {
+    var repeat = data.repeat || (data.daily ? "daily" : (normalizeDays(data.days).length ? "days" : "once"));
+    var base = { ok: true, daily: false, days: [], interval: 0, monthDay: 0 };
+    if (repeat === "daily") { base.daily = true; return base; }
+    if (repeat === "days") {
+      base.days = normalizeDays(data.days);
+      if (!base.days.length) return { ok: false, error: "اختر يومًا واحدًا على الأقل." };
+      return base;
+    }
+    if (repeat === "every") {
+      var n = Number(data.interval);
+      if (!Number.isInteger(n) || n < 2 || n > 30) return { ok: false, error: "اختر عددًا من 2 إلى 30." };
+      base.interval = n;
+      return base;
+    }
+    if (repeat === "monthly") {
+      var m = Number(data.monthDay);
+      if (!Number.isInteger(m) || m < 1 || m > 31) return { ok: false, error: "اختر يومًا من 1 إلى 31." };
+      base.monthDay = m;
+      return base;
+    }
+    return base;
+  }
+
   function byTime(a, b) {
     var ta = a.time || "99:99";
     var tb = b.time || "99:99";
@@ -106,11 +161,29 @@
     // A task is done only for the day it was completed, so daily tasks reset each day.
     function isDone(t) { return t.doneOn === today(); }
 
-    // Hides deleted tasks and postponed tasks (hideUntil) until their day.
+    // Whether a task belongs to a given day:
+    // - daily tasks belong to every day;
+    // - tasks with chosen weekdays belong to those days only;
+    // - "every N days" tasks count from the day they were added;
+    // - monthly tasks belong to one day of each month;
+    // - one-time tasks carry over until they are completed, then show only on the day they were completed.
+    function scheduledFor(t, day) {
+      if (t.daily) return true;
+      if (t.days && t.days.length) return t.days.indexOf(weekdayOf(day)) !== -1;
+      if (t.interval >= 2) {
+        var gap = daysBetween(t.createdDay || day, day);
+        return gap >= 0 && gap % t.interval === 0;
+      }
+      if (t.monthDay >= 1) return monthDayMatches(t.monthDay, day);
+      if (t.finished) return t.doneOn === day;
+      return !t.createdDay || t.createdDay <= day;
+    }
+
+    // Hides deleted tasks, postponed tasks (hideUntil) until their day, and tasks not scheduled today.
     function visibleTasks() {
       var day = today();
       return state.tasks.filter(function (t) {
-        return !t.deletedAt && (!t.hideUntil || t.hideUntil <= day);
+        return !t.deletedAt && (!t.hideUntil || t.hideUntil <= day) && scheduledFor(t, day);
       });
     }
     function sortedTasks() { return visibleTasks().sort(byTime); }
@@ -153,12 +226,20 @@
       return messages;
     }
 
+    // Returns the new task, or null if the schedule is invalid.
     function addTask(data) {
+      var schedule = normalizeSchedule(data);
+      if (!schedule.ok) return null;
       var task = {
         id: now().getTime() + "-" + Math.random().toString(36).slice(2, 7),
         text: data.text,
         time: data.time || "",
-        daily: !!data.daily,
+        daily: schedule.daily,
+        days: schedule.days,
+        interval: schedule.interval,
+        monthDay: schedule.monthDay,
+        createdDay: today(),
+        finished: false,
         doneOn: null,
         updatedAt: stamp()
       };
@@ -166,6 +247,29 @@
       persist("tasks");
       emit();
       return task;
+    }
+
+    // Edits text, time and schedule of an existing task. Returns { ok, task } or { ok: false, error }.
+    function updateTask(id, data) {
+      var t = find(id);
+      if (!t || t.deletedAt) return { ok: false, error: "المهمة غير موجودة." };
+      var text = String(data.text == null ? "" : data.text).trim().slice(0, 120);
+      if (!text) return { ok: false, error: "اكتب نص المهمة." };
+      var time = String(data.time || "");
+      if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { ok: false, error: "الوقت غير صحيح." };
+      var schedule = normalizeSchedule(data);
+      if (!schedule.ok) return { ok: false, error: schedule.error };
+      if (time !== t.time) t.lateAlertDay = undefined;
+      t.text = text;
+      t.time = time;
+      t.daily = schedule.daily;
+      t.days = schedule.days;
+      t.interval = schedule.interval;
+      t.monthDay = schedule.monthDay;
+      t.updatedAt = stamp();
+      persist("tasks");
+      emit();
+      return { ok: true, task: t };
     }
 
     // Soft delete: the task stays as a tombstone so the deletion can sync to other devices.
@@ -208,6 +312,7 @@
       if (!t) return [];
       var wasDone = isDone(t);
       t.doneOn = wasDone ? null : today();
+      t.finished = !wasDone;
       t.updatedAt = stamp();
       persist("tasks");
       countDay(wasDone ? -1 : 1);
@@ -411,6 +516,11 @@
           text: t.text.slice(0, 120),
           time: typeof t.time === "string" ? t.time : "",
           daily: !!t.daily,
+          days: normalizeDays(t.days),
+          interval: Number.isInteger(t.interval) && t.interval >= 2 && t.interval <= 30 ? t.interval : 0,
+          monthDay: Number.isInteger(t.monthDay) && t.monthDay >= 1 && t.monthDay <= 31 ? t.monthDay : 0,
+          createdDay: typeof t.createdDay === "string" ? t.createdDay : undefined,
+          finished: !!t.finished,
           doneOn: typeof t.doneOn === "string" ? t.doneOn : null,
           hideUntil: typeof t.hideUntil === "string" ? t.hideUntil : undefined,
           lateAlertDay: typeof t.lateAlertDay === "string" ? t.lateAlertDay : undefined,
@@ -437,6 +547,8 @@
       pendingTasks: pendingTasks,
       currentStreak: currentStreak,
       addTask: addTask,
+      updateTask: updateTask,
+      scheduledFor: scheduledFor,
       deleteTask: deleteTask,
       restoreTask: restoreTask,
       postpone: postpone,

@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump CACHE when you change any cached file.
-const CACHE = "daily-reminder-v25";
+const CACHE = "daily-reminder-v31";
 const ASSETS = [
   "./",
   "index.html",

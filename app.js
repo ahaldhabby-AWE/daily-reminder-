@@ -32,7 +32,7 @@
     form: $("form"),
     text: $("text"),
     time: $("time"),
-    daily: $("daily"),
+    weekdays: $("weekdays"),
     count: $("count"),
     bar: $("bar"),
     msg: $("msg"),
@@ -141,6 +141,92 @@
     } catch (e) { /* notifications blocked */ }
   }
 
+  /* ---------- Daily summaries and alerts ---------- */
+  var SLOTS = ["10:00", "16:00"];
+  var morningOn = document.getElementById("morningOn");
+  var morningTime = document.getElementById("morningTime");
+  var slotsOn = document.getElementById("slotsOn");
+  var streakOn = document.getElementById("streakOn");
+  var testNotify = document.getElementById("testNotify");
+
+  function saveUi() { writeUi(ui); }
+
+  // Filled in once the saved preferences are read (see below)
+  function initSummaryControls() {
+    morningOn.checked = !!ui.morningOn;
+    morningTime.value = ui.morningTime || "08:00";
+    slotsOn.checked = !!ui.slotsOn;
+    streakOn.checked = !!ui.streakOn;
+  }
+
+  morningOn.addEventListener("change", function () { ui.morningOn = morningOn.checked; saveUi(); });
+  morningTime.addEventListener("change", function () { ui.morningTime = morningTime.value || "08:00"; saveUi(); });
+  slotsOn.addEventListener("change", function () { ui.slotsOn = slotsOn.checked; saveUi(); });
+  streakOn.addEventListener("change", function () { ui.streakOn = streakOn.checked; saveUi(); });
+
+  // Each alert fires once per day; the day is remembered in ui.sent
+  function sentToday(key) { return !!ui.sent && ui.sent[key] === store.today(); }
+  function dailyAlert(key, title, body) {
+    ui.sent = ui.sent || {};
+    ui.sent[key] = store.today();
+    saveUi();
+    showBanner(body);
+    notify(title, body);
+  }
+
+  function checkSummaries(nowStr) {
+    var pending = store.pendingTasks();
+
+    if (ui.morningOn && nowStr >= (ui.morningTime || "08:00") && !sentToday("morning")) {
+      var first = pending[0];
+      var body = pending.length
+        ? "لديك " + pending.length + " مهام اليوم" + (first ? "، أولها: " + first.text : "") + "."
+        : "لا توجد مهام اليوم بعد. أضف أول مهمة.";
+      dailyAlert("morning", "ملخص الصباح", body);
+    }
+
+    // Only the latest slot that has passed fires, so two slots never alert at once
+    if (ui.slotsOn) {
+      var passed = SLOTS.filter(function (s) { return nowStr >= s; });
+      var slot = passed[passed.length - 1];
+      var untimed = pending.filter(function (t) { return !t.time; });
+      if (slot && untimed.length && !sentToday("slot" + slot)) {
+        dailyAlert("slot" + slot, "مهام بلا وقت", "لديك " + untimed.length + " مهام بلا وقت، منها: «" + untimed[0].text + "».");
+      }
+    }
+
+    var streak = store.currentStreak();
+    if (ui.streakOn && nowStr >= "21:00" && streak > 0 && pending.length && !sentToday("streak")) {
+      dailyAlert("streak", "سلسلتك مهددة", "سلسلتك " + streak + " أيام، أنجز مهمة قبل منتصف الليل.");
+    }
+  }
+
+  testNotify.addEventListener("click", function () {
+    if (!("Notification" in window)) { showBanner("الإشعارات غير مدعومة في هذا المتصفح."); return; }
+    var title = "مُذكّر يومي";
+    var body = "هذا إشعار تجريبي: الإشعارات تعمل.";
+    Notification.requestPermission().then(function (permission) {
+      if (permission !== "granted") { showBanner("لم تُمنح صلاحية الإشعارات من المتصفح."); return; }
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.ready.then(function (reg) {
+          reg.showNotification(title, { body: body, icon: "icon.svg", tag: "daily-reminder-test" });
+        }).catch(function () { showBanner("تعذر إرسال الإشعار."); });
+      } else {
+        new Notification(title, { body: body, icon: "icon.svg" });
+      }
+    }).catch(function () { showBanner("تعذر إرسال الإشعار."); });
+  });
+
+  // Number on the app icon (installed app on Android), cleared when nothing is left
+  function updateBadge() {
+    if (!("setAppBadge" in navigator)) return;
+    try {
+      var n = store.pendingTasks().length;
+      var p = n ? navigator.setAppBadge(n) : navigator.clearAppBadge();
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) { /* badges not supported */ }
+  }
+
   /* ---------- Timers ---------- */
   function tick() {
     // Both checks always run so the store keeps its bookkeeping; quiet hours only hide the alerts.
@@ -151,6 +237,7 @@
       notify("مُذكّر يومي", msg);
       if (store.snapshot().settings.speak) speak(msg);
     }
+    if (!quiet) checkSummaries(pad2(new Date().getHours()) + ":" + pad2(new Date().getMinutes()));
     var late = store.nextLateTask();
     if (late && !quiet) {
       var lateMsg = "تأخرت على: " + late.text + ". يمكنك إنجازها أو ترحيلها إلى الغد من القائمة.";
@@ -448,6 +535,7 @@
       all.forEach(function (t) { el.list.appendChild(buildItem(t)); });
     }
     lastToggledId = null;
+    updateBadge();
     localize();
   }
 
@@ -531,7 +619,8 @@
     if (late) li.classList.add("late");
     if (t.time) parts.push(t.time);
     if (late) parts.push(tr("متأخرة"));
-    if (t.daily) parts.push(tr("يومية"));
+    var sched = scheduleLabel(t);
+    if (sched) parts.push(sched);
     if (parts.length) {
       var meta = document.createElement("span");
       meta.className = "meta";
@@ -585,35 +674,149 @@
     return li;
   }
 
-  /* ---------- Task details sheet ---------- */
+  /* ---------- Repeat choice: used by the add form and the edit sheet ---------- */
+  var WEEKDAY_NAMES = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+  var WEEKDAY_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  // Short label for a task's schedule shown in its row
+  function scheduleLabel(t) {
+    if (t.daily) return tr("يومية");
+    if (t.days && t.days.length) {
+      return t.days.map(function (d) { return lang === "en" ? WEEKDAY_EN[d] : WEEKDAY_NAMES[d]; }).join("، ");
+    }
+    if (t.interval >= 2) return lang === "en" ? "Every " + t.interval + " days" : "كل " + t.interval + " أيام";
+    if (t.monthDay >= 1) return lang === "en" ? "Day " + t.monthDay + " monthly" : "يوم " + t.monthDay + " من كل شهر";
+    return "";
+  }
+
+  // Handles the repeat choice inside one container: once, daily, specific weekdays, every N days, or monthly
+  function repeatControl(segEl, daysEl, extras) {
+    var state = { repeat: "once", days: [], interval: 3, monthDay: 1 };
+    function paint() {
+      segEl.querySelectorAll("[data-repeat]").forEach(function (b) {
+        b.setAttribute("aria-pressed", String(b.getAttribute("data-repeat") === state.repeat));
+      });
+      daysEl.hidden = state.repeat !== "days";
+      extras.every.hidden = state.repeat !== "every";
+      extras.monthly.hidden = state.repeat !== "monthly";
+      extras.everyInput.value = state.interval;
+      extras.monthInput.value = state.monthDay;
+      daysEl.querySelectorAll("[data-day]").forEach(function (b) {
+        b.setAttribute("aria-pressed", String(state.days.indexOf(Number(b.getAttribute("data-day"))) !== -1));
+      });
+    }
+    extras.everyInput.addEventListener("input", function () { state.interval = Number(extras.everyInput.value); });
+    extras.monthInput.addEventListener("input", function () { state.monthDay = Number(extras.monthInput.value); });
+    segEl.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-repeat]");
+      if (!b) return;
+      state.repeat = b.getAttribute("data-repeat");
+      paint();
+    });
+    daysEl.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-day]");
+      if (!b) return;
+      var d = Number(b.getAttribute("data-day"));
+      var i = state.days.indexOf(d);
+      if (i === -1) state.days.push(d); else state.days.splice(i, 1);
+      paint();
+    });
+    paint();
+    return {
+      get: function () {
+        return {
+          repeat: state.repeat,
+          days: state.days.slice(),
+          interval: state.interval,
+          monthDay: state.monthDay
+        };
+      },
+      set: function (repeat, days, interval, monthDay) {
+        state.repeat = repeat;
+        state.days = (days || []).slice();
+        if (interval) state.interval = interval;
+        if (monthDay) state.monthDay = monthDay;
+        paint();
+      }
+    };
+  }
+
+  var addRepeat = repeatControl(document.getElementById("repeatSeg"), document.getElementById("weekdays"), {
+    every: document.getElementById("everyBox"),
+    everyInput: document.getElementById("everyN"),
+    monthly: document.getElementById("monthlyBox"),
+    monthInput: document.getElementById("monthDay")
+  });
+
+  /* ---------- Task editor sheet: tap a task's text to change it ---------- */
   var sheetEl = document.getElementById("sheet");
-  var sheetTitle = document.getElementById("sheetTitle");
-  var sheetMeta = document.getElementById("sheetMeta");
-  var sheetClose = document.getElementById("sheetClose");
+  var editForm = document.getElementById("editForm");
+  var editText = document.getElementById("editText");
+  var editTime = document.getElementById("editTime");
+  var editError = document.getElementById("editError");
+  var editCancel = document.getElementById("editCancel");
+  var editDelete = document.getElementById("editDelete");
+  var editRepeat = repeatControl(document.getElementById("editRepeatSeg"), document.getElementById("editWeekdays"), {
+    every: document.getElementById("editEveryBox"),
+    everyInput: document.getElementById("editEveryN"),
+    monthly: document.getElementById("editMonthlyBox"),
+    monthInput: document.getElementById("editMonthDay")
+  });
+  var editingId = null;
   var sheetLastFocus = null;
 
   function openSheet(t) {
-    var done = store.isDone(t);
-    sheetTitle.textContent = t.text;
-    var bits = [];
-    bits.push(t.time ? (lang === "en" ? "Time: " : "الوقت: ") + t.time : (lang === "en" ? "No time set" : "بدون وقت"));
-    bits.push(t.daily ? tr("يومية") : (lang === "en" ? "One time" : "مرة واحدة"));
-    bits.push(done ? (lang === "en" ? "Done today" : "منجزة اليوم") : (lang === "en" ? "Not done yet" : "لم تُنجز بعد"));
-    sheetMeta.textContent = bits.join(" · ");
+    editingId = t.id;
+    editText.value = t.text;
+    editTime.value = t.time || "";
+    var mode = t.daily ? "daily" : (t.days && t.days.length ? "days" : (t.interval >= 2 ? "every" : (t.monthDay >= 1 ? "monthly" : "once")));
+    editRepeat.set(mode, t.days || [], t.interval, t.monthDay);
+    editError.hidden = true;
     sheetLastFocus = document.activeElement;
     sheetEl.hidden = false;
-    sheetClose.focus();
+    editCancel.focus();
   }
 
   function closeSheet() {
     sheetEl.hidden = true;
+    editingId = null;
     if (sheetLastFocus && sheetLastFocus.focus) sheetLastFocus.focus();
   }
 
-  sheetClose.addEventListener("click", closeSheet);
+  editCancel.addEventListener("click", closeSheet);
   sheetEl.addEventListener("click", function (e) { if (e.target === sheetEl) closeSheet(); });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && !sheetEl.hidden) closeSheet();
+  });
+
+  editForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!editingId) return;
+    var rc = editRepeat.get();
+    var res = store.updateTask(editingId, {
+      text: editText.value,
+      time: editTime.value,
+      repeat: rc.repeat,
+      days: rc.days,
+      interval: rc.interval,
+      monthDay: rc.monthDay
+    });
+    if (!res.ok) {
+      editError.textContent = tr(res.error);
+      editError.hidden = false;
+      return;
+    }
+    closeSheet();
+    showBanner(tr("تم حفظ التعديل."));
+  });
+
+  editDelete.addEventListener("click", function () {
+    if (!editingId) return;
+    var removed = store.deleteTask(editingId);
+    closeSheet();
+    sound("delete");
+    buzz([25, 40, 25]);
+    if (removed) showUndo(removed);
   });
 
   function reduceMotion() {
@@ -626,11 +829,20 @@
     var value = el.text.value.trim();
     if (!value) { el.text.focus(); return; }
 
-    store.addTask({ text: value, time: el.time.value, daily: el.daily.checked });
+    var rc = addRepeat.get();
+    var task = store.addTask({
+      text: value,
+      time: el.time.value,
+      repeat: rc.repeat,
+      days: rc.days,
+      interval: rc.interval,
+      monthDay: rc.monthDay
+    });
+    if (!task) { showBanner(tr("اختر يومًا واحدًا على الأقل.")); return; }
 
     el.text.value = "";
     el.time.value = "";
-    el.daily.checked = false;
+    addRepeat.set("once", []);
     el.text.focus();
   });
 
@@ -748,6 +960,7 @@
     try { storage.setItem(UI_KEY, JSON.stringify(prefs)); } catch (e) { /* storage unavailable */ }
   }
   var ui = readUi();
+  initSummaryControls();
   var RING_C = 2 * Math.PI * 34;
   var ringEl = $("ring");
   var nextEl = $("nextTask");
@@ -1152,7 +1365,8 @@
     if (!Ctx) return;
     try {
       var ctx = new Ctx();
-      [523.25, 659.25, 783.99].forEach(function (freq, i) {
+      // Three rising notes with a soft shimmer on top
+      [523.25, 659.25, 783.99, 1046.5].forEach(function (freq, i) {
         var osc = ctx.createOscillator();
         var gain = ctx.createGain();
         var t = ctx.currentTime + i * 0.22;
@@ -1194,12 +1408,13 @@
   /* ---------- Short sounds for actions, count pulse, swipe and keyboard navigation ---------- */
   var audioCtx = null;
   var SOUNDS = {
-    done: [[660, 0.1, "sine"], [880, 0.14, "sine"]],
+    done: [[660, 0.1, "sine"], [880, 0.14, "sine"], [1320, 0.2, "sine"]],
     sticker: [[784, 0.1, "sine"], [988, 0.1, "sine"], [1175, 0.18, "sine"]],
     postpone: [[330, 0.14, "triangle"]],
     "delete": [[220, 0.12, "triangle"]],
     "break": [[523, 0.3, "sine"], [392, 0.4, "sine"]],
-    focus: [[392, 0.2, "sine"], [587, 0.3, "sine"]]
+    focus: [[392, 0.2, "sine"], [587, 0.3, "sine"]],
+    pop: [[1046.5, 0.1, "sine"], [784, 0.14, "sine"]]
   };
 
   function sound(name) {
@@ -1261,9 +1476,33 @@
   // The opening screen hides itself; with reduced motion it disappears at once.
   var splash = $("splash");
   var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  function hideSplash() { if (splash) splash.hidden = true; }
+  // Every card gets a random scatter point, and the cards gather into place when the opening screen leaves
+  document.documentElement.classList.add("booting");
+  document.querySelectorAll(".page > *").forEach(function (k) {
+    var order = Array.prototype.indexOf.call(k.parentNode.children, k);
+    k.style.setProperty("--gx", Math.round(Math.random() * 240 - 120) + "px");
+    k.style.setProperty("--gy", Math.round(Math.random() * 200 + 120) + "px");
+    k.style.setProperty("--gr", Math.round(Math.random() * 30 - 15) + "deg");
+    k.style.setProperty("--gd", (order * 0.07).toFixed(2) + "s");
+  });
+  function hideSplash() {
+    if (splash) splash.hidden = true;
+    document.documentElement.classList.remove("booting");
+  }
   if (reduceMotion) hideSplash();
   else setTimeout(hideSplash, 2600);
+
+  // Opening feel: the colour waves flutter quickly, and the mark gives a small shake with a pop
+  if (!reduceMotion) {
+    document.documentElement.classList.add("flutter");
+    setTimeout(function () { document.documentElement.classList.remove("flutter"); }, 1900);
+    setTimeout(function () {
+      var inner = splash && splash.querySelector(".splash-inner");
+      if (inner) inner.classList.add("impact");
+      sound("pop");
+      buzz([15, 30, 15]);
+    }, 620);
+  }
 
   /* ---------- Language: Arabic or English ---------- */
   var lang = ui.lang === "en" ? "en" : "ar";
@@ -1275,6 +1514,17 @@
     "إنجاز اليوم": "Today's progress",
     "ماذا تريد أن تنجز؟": "What do you want to get done?",
     "تتكرر يوميًا": "Repeats daily", "أضف": "Add",
+    "مرة واحدة": "Once", "يوميًا": "Daily", "أيام محددة": "Specific days",
+    "كل عدة أيام": "Every few days", "شهريًا": "Monthly", "كل": "Every", "أيام": "days",
+    "يوم": "day", "من كل شهر": "of each month",
+    "اختر عددًا من 2 إلى 30.": "Choose a number from 2 to 30.", "اختر يومًا من 1 إلى 31.": "Choose a day from 1 to 31.",
+    "الأحد": "Sunday", "الاثنين": "Monday", "الثلاثاء": "Tuesday", "الأربعاء": "Wednesday",
+    "الخميس": "Thursday", "الجمعة": "Friday", "السبت": "Saturday",
+    "التكرار": "Repeat", "تعديل المهمة": "Edit task", "نص المهمة": "Task text", "وقت المهمة": "Task time",
+    "حفظ": "Save", "إلغاء": "Cancel",
+    "تم حفظ التعديل.": "Changes saved.", "اختر يومًا واحدًا على الأقل.": "Choose at least one day.",
+    "اكتب نص المهمة.": "Write the task text.", "الوقت غير صحيح.": "The time is not valid.",
+    "المهمة غير موجودة.": "This task no longer exists.",
     "أضف روتين الصباح": "Add morning routine", "أضف روتين المساء": "Add evening routine",
     "كيف تشعر اليوم؟": "How do you feel today?",
     "آخر 28 يومًا": "Last 28 days", "حديقتي": "My garden", "تقرير الأسبوع": "Weekly report", "ملصقاتي": "My stickers",
