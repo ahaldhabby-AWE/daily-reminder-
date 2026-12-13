@@ -88,7 +88,7 @@
 
   /* ---------- Banner and undo ---------- */
   function showBanner(text) {
-    el.banner.textContent = text;
+    el.banner.textContent = tr(text);
     el.banner.hidden = false;
     clearTimeout(bannerTimer);
     bannerTimer = setTimeout(hideBanner, BANNER_MS);
@@ -177,7 +177,7 @@
       r.total += count;
       r.days.push({ day: key, count: count });
     }
-    el.reportTotal.textContent = r.total + " مهمة منجزة هذا الأسبوع";
+    el.reportTotal.textContent = tr(r.total + " مهمة منجزة هذا الأسبوع");
 
     var max = 1;
     r.days.forEach(function (d) { if (d.count > max) max = d.count; });
@@ -197,7 +197,7 @@
 
       var label = document.createElement("span");
       label.className = "bar-label";
-      label.textContent = new Date(d.day + "T00:00:00").toLocaleDateString("ar", { weekday: "short" });
+      label.textContent = new Date(d.day + "T00:00:00").toLocaleDateString(lang === "en" ? "en-US" : "ar", { weekday: "short" });
 
       col.appendChild(area);
       col.appendChild(label);
@@ -229,16 +229,16 @@
   function renderFocus() {
     if (el.focusPanel.hidden) return;
     var t = focusTask();
-    el.focusTask.textContent = t ? t.text : "لا توجد مهمة متبقية. أحسنت!";
+    el.focusTask.textContent = t ? t.text : tr("لا توجد مهمة متبقية. أحسنت!");
     el.focusDone.disabled = !t;
     el.focusNext.disabled = !t || store.pendingTasks().length < 2;
     el.focusTime.textContent = pad2(Math.floor(focusState.left / 60)) + ":" + pad2(focusState.left % 60);
-    el.focusMode.textContent = focusState.mode === "work" ? "وقت العمل" : "استراحة";
+    el.focusMode.textContent = tr(focusState.mode === "work" ? "وقت العمل" : "استراحة");
 
     // The plant grows the longer you focus; it blooms during breaks
     var elapsed = focusState.mode === "work" ? WORK_SECONDS - focusState.left : 0;
     plantEl.textContent = focusState.mode === "break" ? "🌸" : elapsed < 300 ? "🌱" : elapsed < 900 ? "🌿" : "🌳";
-    el.focusStart.textContent = focusState.running ? "إيقاف مؤقت" : "ابدأ";
+    el.focusStart.textContent = tr(focusState.running ? "إيقاف مؤقت" : "ابدأ");
   }
 
   function stopFocus() {
@@ -251,6 +251,7 @@
     focusState.left--;
     if (focusState.left <= 0) {
       if (focusState.mode === "work") addToGarden("🌳"); // a finished work session plants a tree
+      sound(focusState.mode === "work" ? "break" : "focus");
       focusState.mode = focusState.mode === "work" ? "break" : "work";
       focusState.left = focusState.mode === "work" ? WORK_SECONDS : BREAK_SECONDS;
       var msg = focusState.mode === "break" ? "انتهى وقت العمل، خذ استراحة قصيرة." : "انتهت الاستراحة، عد للعمل.";
@@ -366,6 +367,7 @@
 
   /* ---------- Celebration ---------- */
   function confetti() {
+    sound("sticker");
     if (!pref("confetti")) return;
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     var colors = ["#2e6a4e", "#7dbd98", "#3d7f9a", "#f5d78e", "#f0a6ca", "#9ec5ff"];
@@ -446,10 +448,16 @@
       all.forEach(function (t) { el.list.appendChild(buildItem(t)); });
     }
     lastToggledId = null;
+    localize();
   }
+
+  // Sticker count last shown; a new sticker drops in once, without replaying on every render.
+  var stickersShown = null;
 
   function renderStickers() {
     var stickers = store.snapshot().progress.stickers;
+    var fresh = stickersShown !== null && stickers.length > stickersShown;
+    stickersShown = stickers.length;
     el.stickerCount.textContent = stickers.length;
     el.stickerRow.textContent = "";
     if (!stickers.length) {
@@ -466,6 +474,10 @@
       span.textContent = s.e;
       el.stickerRow.appendChild(span);
     });
+    if (fresh) {
+      var newest = el.stickerRow.querySelector(".sticker");
+      if (newest) newest.classList.add("drop");
+    }
   }
 
   // Tasks animate in only the first time they appear, not on every re-render.
@@ -489,14 +501,23 @@
     check.textContent = done ? "✓" : "";
     check.addEventListener("click", function () {
       var wasDone = store.isDone(t);
-      lastToggledId = t.id;
-      var messages = store.toggleDone(t.id);
-      // Light haptic tap on phones that support it.
-      if (!wasDone && navigator.vibrate && pref("haptics")) {
-        try { navigator.vibrate(15); } catch (e) { /* not supported */ }
+      function apply() {
+        lastToggledId = t.id;
+        var before = doneRatio();
+        if (!wasDone) { sound("done"); pulseCount(); flyStar(check); buzz(15); }
+        var messages = store.toggleDone(t.id);
+        if (!wasDone && !messages.length) {
+          var pick = Math.floor(Math.random() * ENCOURAGE.length);
+          messages = [lang === "en" ? ENCOURAGE_EN[pick] : ENCOURAGE[pick]];
+        }
+        if (messages.length) showBanner(messages.join(" · "));
+        if (messages.some(function (m) { return m.indexOf("كأس") !== -1; })) confetti();
+        if (!wasDone && before < 0.5 && doneRatio() >= 0.5) milestonePulse();
       }
-      if (messages.length) showBanner(messages.join(" · "));
-      if (messages.some(function (m) { return m.indexOf("كأس") !== -1; })) confetti();
+      if (wasDone || reduceMotion()) { apply(); return; }
+      // Let the task nudge right first, then apply the change
+      li.classList.add("cashout");
+      setTimeout(apply, 260);
     });
 
     var body = document.createElement("div");
@@ -509,8 +530,8 @@
     var late = !done && !!t.time && t.time < nowStr;
     if (late) li.classList.add("late");
     if (t.time) parts.push(t.time);
-    if (late) parts.push("متأخرة");
-    if (t.daily) parts.push("يومية");
+    if (late) parts.push(tr("متأخرة"));
+    if (t.daily) parts.push(tr("يومية"));
     if (parts.length) {
       var meta = document.createElement("span");
       meta.className = "meta";
@@ -525,10 +546,12 @@
       var post = document.createElement("button");
       post.type = "button";
       post.className = "del";
-      post.textContent = "غدًا";
+      post.textContent = tr("غدًا");
       post.setAttribute("aria-label", "ترحيل المهمة إلى الغد");
       post.addEventListener("click", function () {
         store.postpone(t.id);
+        sound("postpone");
+        buzz(10);
         showBanner("تم ترحيل «" + t.text + "» إلى الغد.");
       });
       actions.appendChild(post);
@@ -538,17 +561,63 @@
     del.type = "button";
     del.className = "del";
     del.setAttribute("aria-label", "حذف المهمة");
-    del.textContent = "حذف";
+    del.textContent = tr("حذف");
     del.addEventListener("click", function () {
-      var removed = store.deleteTask(t.id);
-      if (removed) showUndo(removed);
+      buzz([25, 40, 25]);
+      // The task slides out first; the undo button still brings it back
+      function remove() {
+        var removed = store.deleteTask(t.id);
+        sound("delete");
+        if (removed) showUndo(removed);
+      }
+      if (reduceMotion()) { remove(); return; }
+      li.classList.add("leaving");
+      setTimeout(remove, 230);
     });
     actions.appendChild(del);
+
+    // Tapping the text opens the details sheet
+    body.addEventListener("click", function () { openSheet(t); });
 
     li.appendChild(check);
     li.appendChild(body);
     li.appendChild(actions);
     return li;
+  }
+
+  /* ---------- Task details sheet ---------- */
+  var sheetEl = document.getElementById("sheet");
+  var sheetTitle = document.getElementById("sheetTitle");
+  var sheetMeta = document.getElementById("sheetMeta");
+  var sheetClose = document.getElementById("sheetClose");
+  var sheetLastFocus = null;
+
+  function openSheet(t) {
+    var done = store.isDone(t);
+    sheetTitle.textContent = t.text;
+    var bits = [];
+    bits.push(t.time ? (lang === "en" ? "Time: " : "الوقت: ") + t.time : (lang === "en" ? "No time set" : "بدون وقت"));
+    bits.push(t.daily ? tr("يومية") : (lang === "en" ? "One time" : "مرة واحدة"));
+    bits.push(done ? (lang === "en" ? "Done today" : "منجزة اليوم") : (lang === "en" ? "Not done yet" : "لم تُنجز بعد"));
+    sheetMeta.textContent = bits.join(" · ");
+    sheetLastFocus = document.activeElement;
+    sheetEl.hidden = false;
+    sheetClose.focus();
+  }
+
+  function closeSheet() {
+    sheetEl.hidden = true;
+    if (sheetLastFocus && sheetLastFocus.focus) sheetLastFocus.focus();
+  }
+
+  sheetClose.addEventListener("click", closeSheet);
+  sheetEl.addEventListener("click", function (e) { if (e.target === sheetEl) closeSheet(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !sheetEl.hidden) closeSheet();
+  });
+
+  function reduceMotion() {
+    return document.documentElement.getAttribute("data-motion") === "reduce";
   }
 
   /* ---------- Events ---------- */
@@ -809,7 +878,7 @@
     firstEl.textContent = "";
     var label = document.createElement("p");
     label.className = "ft-label";
-    label.textContent = "أول مهمة في يومك";
+    label.textContent = tr("أول مهمة في يومك");
     var text = document.createElement("p");
     text.className = "ft-text";
     text.textContent = next.text + (next.time ? " · " + next.time : "");
@@ -863,6 +932,8 @@
     radius: "round",
     shadow: "none",
     weekStart: 6,
+    chime: true,
+    sounds: true,
     font: "tajawal",
     calendar: "gregory",
     tint: true
@@ -870,12 +941,98 @@
 
   // Date line: Gregorian or Hijri, following the setting
   function renderDate() {
-    el.date.textContent = new Date().toLocaleDateString("ar", {
+    var now = new Date();
+    el.date.textContent = now.toLocaleDateString(lang === "en" ? "en-US" : "ar", {
       weekday: "long",
       day: "numeric",
       month: "long",
       calendar: pref("calendar") === "hijri" ? "islamic-umalqura" : "gregory"
     });
+    // A short greeting that changes with the day of the week
+    var greet = document.createElement("span");
+    greet.className = "greet";
+    var set = lang === "en" ? GREET_EN : GREET_AR;
+    greet.textContent = set[now.getDay()];
+    el.date.appendChild(greet);
+  }
+
+  var GREET_AR = [
+    "أسبوع هادئ يبدأ من يوم الأحد.",
+    "أهلًا بأول أيام الأسبوع، ابدأ بخطوة صغيرة.",
+    "يوم جديد في الأسبوع، ولنجعله منتجًا.",
+    "منتصف الأسبوع، أنت في الطريق الصحيح.",
+    "يوم الخميس: أنجز ما بقي من الأسبوع.",
+    "قبل نهاية الأسبوع، لحظة لمراجعة ما أنجزت.",
+    "يوم راحة وإنجاز هادئ، خذه بروية."
+  ];
+  var GREET_EN = [
+    "A calm week begins on Sunday.",
+    "Welcome to the start of the week. Begin with one small step.",
+    "A new day this week. Let's make it count.",
+    "Midweek. You're on the right track.",
+    "Thursday: finish what's left of the week.",
+    "Before the weekend, take a moment to review what you did.",
+    "A restful day with quiet progress. Take it slowly."
+  ];
+
+  // Short encouragement shown after a completion that has no other message
+  var ENCOURAGE = [
+    "أحسنت، خطوة أخرى نحو يومك.",
+    "عمل جميل، استمر على هذا الإيقاع.",
+    "هذا ما يصنع الفرق، واصل.",
+    "مهمة أقل على قائمتك الآن.",
+    "تقدم حقيقي، لا تستعجل التالية."
+  ];
+  var ENCOURAGE_EN = [
+    "Well done, one step closer to your day.",
+    "Nice work, keep up this rhythm.",
+    "This is what makes the difference. Keep going.",
+    "One less task on your list now.",
+    "Real progress. Don't rush the next one."
+  ];
+
+  function buzz(pattern) {
+    if (navigator.vibrate && pref("haptics")) {
+      try { navigator.vibrate(pattern); } catch (e) { /* not supported */ }
+    }
+  }
+
+  // Share of today's tasks that are done, from 0 to 1
+  function doneRatio() {
+    var all = store.sortedTasks();
+    if (!all.length) return 0;
+    return all.filter(function (x) { return store.isDone(x); }).length / all.length;
+  }
+
+  // A star leaves the checked task and flies to the progress ring
+  function flyStar(from) {
+    if (reduceMotion() || !from || !ringEl.getBoundingClientRect) return;
+    var a = from.getBoundingClientRect();
+    var b = ringEl.getBoundingClientRect();
+    var star = document.createElement("span");
+    star.className = "star-fly";
+    star.textContent = "⭐";
+    star.style.left = (a.left + a.width / 2) + "px";
+    star.style.top = (a.top + a.height / 2) + "px";
+    document.body.appendChild(star);
+    var dx = (b.left + b.width / 2) - (a.left + a.width / 2);
+    var dy = (b.top + b.height / 2) - (a.top + a.height / 2);
+    var anim = star.animate([
+      { transform: "translate(-50%, -50%) scale(1)", opacity: 1 },
+      { transform: "translate(" + (dx * 0.6 - 0) + "px, " + (dy * 0.6 - 40) + "px) translate(-50%, -50%) scale(1.3)", opacity: 1, offset: 0.6 },
+      { transform: "translate(" + dx + "px, " + dy + "px) translate(-50%, -50%) scale(.4)", opacity: 0 }
+    ], { duration: 650, easing: "ease-in-out" });
+    anim.onfinish = function () { star.remove(); };
+  }
+
+  // The progress card brightens once when the day passes halfway
+  function milestonePulse() {
+    if (reduceMotion()) return;
+    var card = document.querySelector("#page-tasks .progress");
+    if (!card) return;
+    card.classList.remove("milestone");
+    void card.offsetWidth;
+    card.classList.add("milestone");
   }
 
   // Export only the look and behavior settings, never tasks or progress
@@ -988,12 +1145,268 @@
   showTab(ui.tab);
   setTimeout(absenceCheck, 3000);
 
+  /* ---------- Opening sound and time-of-day scenes ---------- */
+  // Three soft notes on launch. Browsers may hold sound until the first tap, so it then plays on that tap.
+  function playChime() {
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try {
+      var ctx = new Ctx();
+      [523.25, 659.25, 783.99].forEach(function (freq, i) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        var t = ctx.currentTime + i * 0.22;
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.18, t + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 1.2);
+      });
+      if (ctx.state === "suspended") {
+        var resume = function () {
+          ctx.resume();
+          document.removeEventListener("pointerdown", resume);
+        };
+        document.addEventListener("pointerdown", resume);
+      }
+    } catch (e) { /* sound is optional */ }
+  }
+
+  // Morning, day and night scenes, chosen by the current hour
+  function timeOfDay() {
+    var h = new Date().getHours();
+    if (h >= 5 && h < 11) return "morning";
+    if (h >= 11 && h < 17) return "day";
+    return "night";
+  }
+  function applyTime() {
+    document.documentElement.setAttribute("data-time", timeOfDay());
+  }
+  applyTime();
+  setInterval(applyTime, 60 * 1000);
+
+  if (!reduceMotion && pref("chime")) playChime();
+
+  /* ---------- Short sounds for actions, count pulse, swipe and keyboard navigation ---------- */
+  var audioCtx = null;
+  var SOUNDS = {
+    done: [[660, 0.1, "sine"], [880, 0.14, "sine"]],
+    sticker: [[784, 0.1, "sine"], [988, 0.1, "sine"], [1175, 0.18, "sine"]],
+    postpone: [[330, 0.14, "triangle"]],
+    "delete": [[220, 0.12, "triangle"]],
+    "break": [[523, 0.3, "sine"], [392, 0.4, "sine"]],
+    focus: [[392, 0.2, "sine"], [587, 0.3, "sine"]]
+  };
+
+  function sound(name) {
+    if (!pref("sounds")) return;
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try {
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      var t = audioCtx.currentTime;
+      (SOUNDS[name] || []).forEach(function (n) {
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.type = n[2];
+        osc.frequency.value = n[0];
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.14, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + n[1]);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + n[1] + 0.02);
+        t += n[1] * 0.9;
+      });
+    } catch (e) { /* sound is optional */ }
+  }
+
+  function pulseCount() {
+    el.count.classList.remove("pulse");
+    void el.count.offsetWidth;
+    el.count.classList.add("pulse");
+  }
+
+  // Swipe sideways on the page to move between sections
+  var touchX = null;
+  var touchY = null;
+  var mainEl = document.querySelector("main.wrap");
+  mainEl.addEventListener("touchstart", function (e) {
+    touchX = e.touches[0].clientX;
+    touchY = e.touches[0].clientY;
+  }, { passive: true });
+  mainEl.addEventListener("touchend", function (e) {
+    if (touchX === null) return;
+    var dx = e.changedTouches[0].clientX - touchX;
+    var dy = e.changedTouches[0].clientY - touchY;
+    touchX = null;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > 50) return;
+    var next = TABS.indexOf(currentTab) + (dx < 0 ? 1 : -1);
+    if (next >= 0 && next < TABS.length) showTab(TABS[next]);
+  }, { passive: true });
+
+  // Keys 1, 2, 3 jump to a section, unless the user is typing
+  document.addEventListener("keydown", function (e) {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    var n = Number(e.key);
+    if (n >= 1 && n <= TABS.length) showTab(TABS[n - 1]);
+  });
+
   // The opening screen hides itself; with reduced motion it disappears at once.
   var splash = $("splash");
   var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   function hideSplash() { if (splash) splash.hidden = true; }
   if (reduceMotion) hideSplash();
   else setTimeout(hideSplash, 2600);
+
+  /* ---------- Language: Arabic or English ---------- */
+  var lang = ui.lang === "en" ? "en" : "ar";
+
+  // Exact Arabic text on the page and its English counterpart
+  var EN = {
+    "مُذكّر يومي": "Daily Reminder",
+    "تركيز": "Focus", "قفل": "Lock", "استماع": "Listen", "ابدأ يومي": "Start my day",
+    "إنجاز اليوم": "Today's progress",
+    "ماذا تريد أن تنجز؟": "What do you want to get done?",
+    "تتكرر يوميًا": "Repeats daily", "أضف": "Add",
+    "أضف روتين الصباح": "Add morning routine", "أضف روتين المساء": "Add evening routine",
+    "كيف تشعر اليوم؟": "How do you feel today?",
+    "آخر 28 يومًا": "Last 28 days", "حديقتي": "My garden", "تقرير الأسبوع": "Weekly report", "ملصقاتي": "My stickers",
+    "المهام": "Tasks", "الإنجازات": "Achievements", "الإعدادات": "Settings",
+    "التذكير والصوت": "Reminders and sound", "المظهر": "Appearance", "البيانات": "Data",
+    "الخط والحركة": "Text and motion", "السلوك": "Behavior", "إعادة الضبط": "Reset",
+    "تصدير نسخة احتياطية": "Export backup", "استيراد نسخة": "Import backup",
+    "تثبيت التطبيق": "Install app", "تصدير الإعدادات وحدها": "Export settings only",
+    "إعادة الإعدادات الافتراضية": "Restore default settings", "مسح الحديقة": "Clear garden",
+    "تراجع": "Undo", "إغلاق": "Close", "المهمة الآن": "Current task", "ابدأ": "Start",
+    "أنجزت": "Done", "التالية": "Next", "التطبيق مقفل الآن": "App is locked",
+    "فتح طارئ": "Emergency unlock", "فتح الآن": "Unlock now",
+    "أنجزت المهمة وافتح القفل": "Finish the task to unlock",
+    "تذكير داخل الصفحة كل 30 دقيقة": "Reminder inside the app every 30 minutes",
+    "قراءة التذكير بصوت عالٍ": "Read reminders aloud",
+    "إشعارات النظام عندما تكون الصفحة في الخلفية": "System notifications when the app is in the background",
+    "حجم الخط": "Text size", "صغير": "Small", "عادي": "Normal", "كبير": "Large",
+    "تقليل الحركة في التطبيق": "Reduce motion in the app",
+    "الخلفية المتموجة": "Wavy background", "النجوم المتلألئة": "Twinkling stars",
+    "اهتزاز خفيف عند الإنجاز": "Light vibration on completion",
+    "احتفال بالقصاصات عند إنجاز كل المهام": "Confetti when all tasks are done",
+    "أصوات التطبيق عند الإنجاز والحذف والاستراحة": "App sounds for completion, delete and breaks",
+    "صوت خفيف عند فتح التطبيق": "Soft sound on opening",
+    "ساعات الهدوء: لا تذكيرات من 11 مساءً حتى 7 صباحًا": "Quiet hours: no reminders from 11 PM to 7 AM",
+    "تلوين بطاقة الإنجاز حسب التقدم": "Tint the progress card by progress",
+    "بداية الأسبوع في التقرير:": "Week start in the report:",
+    "سرعة صوت القراءة": "Reading speed",
+    "تظهر \"أول مهمة في يومك\" حتى الساعة:": "Show \"first task of the day\" until:",
+    "نوع الخط": "Font", "تاجوال": "Tajawal", "خط الجهاز": "System font",
+    "شكل البطاقات": "Card shape", "مستديرة": "Rounded", "حادة": "Sharp",
+    "الظل": "Shadow", "بلا ظل": "None", "خفيف": "Light", "عميق": "Deep",
+    "كثافة العرض": "Display density", "مريحة": "Comfortable", "مضغوطة": "Compact",
+    "التقويم": "Calendar", "ميلادي": "Gregorian", "هجري": "Hijri",
+    "بطيء": "Slow", "سريع": "Fast",
+    "السبت": "Saturday", "الأحد": "Sunday", "الاثنين": "Monday",
+    "الوضع": "Mode", "تلقائي": "Auto", "فاتح": "Light", "داكن": "Dark",
+    "لون الثيم": "Theme color", "أخضر": "Green", "أزرق": "Blue", "بني دافئ": "Warm brown",
+    "ليلي عميق": "Deep night", "ورقي": "Paper", "الغابة": "Forest", "الغروب": "Sunset",
+    "اللغة": "Language",
+    "أول مهمة في يومك": "First task of your day",
+    "أضف أول مهمة لليوم، ولتكن صغيرة.": "Add your first task for today, keep it small.",
+    "أنجزت كل ما خططت له اليوم. استحقيت الراحة.": "You finished everything planned today. Rest well.",
+    "ابدأ بأسهل مهمة، دقيقة واحدة تكفي.": "Start with the easiest task, one minute is enough.",
+    "أحسنت، واصل فأنت على الطريق.": "Well done, keep going.",
+    "لا توجد مهام بعد.": "No tasks yet.",
+    "غدًا": "Tomorrow", "حذف": "Delete", "متأخرة": "Late", "يومية": "Daily",
+    "وقت العمل": "Work time", "استراحة": "Break", "إيقاف مؤقت": "Pause",
+    "لا توجد مهمة متبقية. أحسنت!": "No tasks left. Well done!",
+    "لا تنسَ أعمالك اليومية.": "Don't forget your daily tasks.",
+    "مرحبًا بعودتك. لا بأس بالغياب، ابدأ اليوم بمهمة واحدة فقط.": "Welcome back. It's fine to take a break. Start today with one task.",
+    "سجّلنا حالتك لهذا اليوم.": "Your mood is saved for today.",
+    "أُضيفت مهام الروتين.": "Routine tasks added.",
+    "تم مسح الحديقة.": "Garden cleared.",
+    "أُعيدت الإعدادات إلى الافتراضي.": "Settings restored to default.",
+    "أكمل جلسة تركيز لتزرع أول شجرة.": "Finish a focus session to plant your first tree."
+  };
+
+  var EN_MOTIVATIONS = [
+    "A small win today is better than a big plan that never starts.",
+    "Start with the easiest task, and the rest will follow.",
+    "You don't need a perfect day, just one task done.",
+    "Consistency matters more than speed.",
+    "Every checkmark builds a habit stronger than yesterday.",
+    "Take a breath, then do only the next task.",
+    "Your progress today counts, even if it's small.",
+    "Don't compare your day to others, compare it to yesterday."
+  ];
+
+  // Translates one message: exact matches, plus the count phrase in the weekly report
+  function tr(s) {
+    if (lang !== "en") return s;
+    if (s.indexOf("مهمة منجزة هذا الأسبوع") !== -1) return s.replace("مهمة منجزة هذا الأسبوع", "tasks done this week");
+    return EN.hasOwnProperty(s) ? EN[s] : s;
+  }
+
+  // Translates the text that is already on the page, keeping the Arabic so it can return
+  function translateStatic() {
+    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
+    var node;
+    while ((node = walker.nextNode())) {
+      if (node.__ar === undefined) node.__ar = node.nodeValue;
+      var key = node.__ar.trim();
+      if (!key) continue;
+      if (lang === "en" && EN.hasOwnProperty(key)) node.nodeValue = node.__ar.replace(key, EN[key]);
+      else node.nodeValue = node.__ar;
+    }
+  }
+
+  function applyLang() {
+    lang = ui.lang === "en" ? "en" : "ar";
+    var root = document.documentElement;
+    root.setAttribute("lang", lang);
+    root.setAttribute("dir", lang === "en" ? "ltr" : "rtl");
+    translateStatic();
+    el.text.placeholder = lang === "en" ? "What do you want to get done?" : "ماذا تريد أن تنجز؟";
+    document.querySelectorAll("[data-lang]").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-lang") === lang));
+    });
+    renderDate();
+  }
+
+  // Text built from numbers and names, which the English version writes out itself
+  function localize() {
+    if (lang !== "en") return;
+    var all = store.sortedTasks();
+    var doneCount = all.filter(function (x) { return store.isDone(x); }).length;
+    el.count.textContent = doneCount + " of " + all.length;
+    el.msg.textContent = tr(el.msg.textContent);
+    el.motivation.textContent = EN_MOTIVATIONS[dayOfYear() % EN_MOTIVATIONS.length];
+    var streak = store.currentStreak();
+    el.streak.textContent = "Streak: " + streak + (streak === 1 ? " day" : " days");
+    var next = store.pendingTasks()[0];
+    nextEl.textContent = next
+      ? "Next: " + next.text + (next.time ? " · " + next.time : "")
+      : (all.length ? "All of today's tasks are done." : "");
+    var empty = el.list.querySelector(".empty");
+    if (empty) empty.textContent = "No tasks yet.";
+  }
+
+  document.querySelectorAll("[data-lang]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      ui.lang = b.getAttribute("data-lang");
+      writeUi(ui);
+      applyLang();
+      render();
+      renderFocus();
+      renderFirstTask();
+      renderReport();
+    });
+  });
+
+  applyLang();
 
   /* ---------- Start ---------- */
   renderDate();

@@ -196,6 +196,13 @@
         <h2>السلوك</h2>
         <label><input type="checkbox" data-toggle="haptics"> اهتزاز خفيف عند الإنجاز</label>
         <label><input type="checkbox" data-toggle="confetti"> احتفال بالقصاصات عند إنجاز كل المهام</label>
+        <p class="note">اللغة</p>
+        <div class="seg">
+          <button type="button" data-lang="ar" aria-pressed="true">العربية</button>
+          <button type="button" data-lang="en" aria-pressed="false">English</button>
+        </div>
+        <label><input type="checkbox" data-toggle="sounds"> أصوات التطبيق عند الإنجاز والحذف والاستراحة</label>
+        <label><input type="checkbox" data-toggle="chime"> صوت خفيف عند فتح التطبيق</label>
         <label><input type="checkbox" data-toggle="quiet"> ساعات الهدوء: لا تذكيرات من 11 مساءً حتى 7 صباحًا</label>
         <p class="note">التقويم</p>
         <div class="seg">
@@ -304,6 +311,16 @@
       </div>
     </div>
   </section>
+
+  <div class="sheet-backdrop" id="sheet" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="grip" aria-hidden="true"></div>
+      <p class="focus-label" id="sheetLabel">تفاصيل المهمة</p>
+      <h2 class="sheet-title" id="sheetTitle"></h2>
+      <p class="note" id="sheetMeta"></p>
+      <button type="button" class="btn" id="sheetClose">إغلاق</button>
+    </div>
+  </div>
 
   <script src="store.js"></script>
   <script src="sky.js"></script>
