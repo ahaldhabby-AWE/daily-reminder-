@@ -143,14 +143,16 @@
 
   /* ---------- Timers ---------- */
   function tick() {
-    if (store.reminderDue()) {
+    // Both checks always run so the store keeps its bookkeeping; quiet hours only hide the alerts.
+    var quiet = inQuietHours();
+    if (store.reminderDue() && !quiet) {
       var msg = "لا تنسَ أعمالك اليومية.";
       showBanner(msg);
       notify("مُذكّر يومي", msg);
       if (store.snapshot().settings.speak) speak(msg);
     }
     var late = store.nextLateTask();
-    if (late) {
+    if (late && !quiet) {
       var lateMsg = "تأخرت على: " + late.text + ". يمكنك إنجازها أو ترحيلها إلى الغد من القائمة.";
       showBanner(lateMsg);
       notify("مُذكّر يومي", lateMsg);
@@ -217,6 +219,10 @@
     el.focusNext.disabled = !t || store.pendingTasks().length < 2;
     el.focusTime.textContent = pad2(Math.floor(focusState.left / 60)) + ":" + pad2(focusState.left % 60);
     el.focusMode.textContent = focusState.mode === "work" ? "وقت العمل" : "استراحة";
+
+    // The plant grows the longer you focus; it blooms during breaks
+    var elapsed = focusState.mode === "work" ? WORK_SECONDS - focusState.left : 0;
+    plantEl.textContent = focusState.mode === "break" ? "🌸" : elapsed < 300 ? "🌱" : elapsed < 900 ? "🌿" : "🌳";
     el.focusStart.textContent = focusState.running ? "إيقاف مؤقت" : "ابدأ";
   }
 
@@ -229,6 +235,7 @@
   function focusTick() {
     focusState.left--;
     if (focusState.left <= 0) {
+      if (focusState.mode === "work") addToGarden("🌳"); // a finished work session plants a tree
       focusState.mode = focusState.mode === "work" ? "break" : "work";
       focusState.left = focusState.mode === "work" ? WORK_SECONDS : BREAK_SECONDS;
       var msg = focusState.mode === "break" ? "انتهى وقت العمل، خذ استراحة قصيرة." : "انتهت الاستراحة، عد للعمل.";
@@ -344,6 +351,7 @@
 
   /* ---------- Celebration ---------- */
   function confetti() {
+    if (!pref("confetti")) return;
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     var colors = ["#2e6a4e", "#7dbd98", "#3d7f9a", "#f5d78e", "#f0a6ca", "#9ec5ff"];
     var layer = document.createElement("div");
@@ -375,6 +383,14 @@
     var total = all.length;
 
     el.count.textContent = doneCount + " من " + total;
+
+    // Progress ring and the next task in line
+    var pct = total ? doneCount / total : 0;
+    ringEl.style.strokeDashoffset = String(RING_C * (1 - pct));
+    var next = store.pendingTasks()[0];
+    nextEl.textContent = next
+      ? "التالية: " + next.text + (next.time ? " · " + next.time : "")
+      : (total ? "كل مهام اليوم منجزة." : "");
     el.bar.style.width = (total ? (doneCount / total) * 100 : 0) + "%";
 
     if (!total) el.msg.textContent = "أضف أول مهمة لليوم، ولتكن صغيرة.";
@@ -385,9 +401,18 @@
     el.motivation.textContent = MOTIVATIONS[dayOfYear() % MOTIVATIONS.length];
     var streak = store.currentStreak();
     el.streak.textContent = "سلسلة الأيام: " + streak + (streak === 1 ? " يوم" : " يومًا");
+    // Glow only when the streak actually changes, not on every tap
+    if (streak !== lastStreak) {
+      lastStreak = streak;
+      el.streak.classList.remove("glow");
+      void el.streak.offsetWidth;
+      el.streak.classList.add("glow");
+    }
 
     renderStickers();
     renderReport();
+    renderHeat();
+    renderFirstTask();
 
     el.list.textContent = "";
     if (!total) {
@@ -445,7 +470,7 @@
       lastToggledId = t.id;
       var messages = store.toggleDone(t.id);
       // Light haptic tap on phones that support it.
-      if (!wasDone && navigator.vibrate) {
+      if (!wasDone && navigator.vibrate && pref("haptics")) {
         try { navigator.vibrate(15); } catch (e) { /* not supported */ }
       }
       if (messages.length) showBanner(messages.join(" · "));
@@ -627,6 +652,67 @@
     try { storage.setItem(UI_KEY, JSON.stringify(prefs)); } catch (e) { /* storage unavailable */ }
   }
   var ui = readUi();
+  var RING_C = 2 * Math.PI * 34;
+  var ringEl = $("ring");
+  var nextEl = $("nextTask");
+  var fab = $("fab");
+  var lastStreak = -1;
+  var currentTab = null;
+  var heatEl = $("heat");
+  var plantEl = $("plant");
+  var moodBtns = document.querySelectorAll("[data-mood]");
+  var firstEl = $("firstTask");
+  var startDayBtn = $("startDayBtn");
+  var gardenEl = $("garden");
+  var TEMPLATES = {
+    morning: ["شرب كوب ماء", "ترتيب السرير", "مراجعة مهام اليوم"],
+    evening: ["مراجعة ما أنجزته اليوم", "تحضير مهام الغد", "الاستعداد للنوم مبكرًا"]
+  };
+
+  // Mood check-in: one choice per day, kept in this browser's preferences.
+  function renderMood() {
+    var today = Store.fmtDay(new Date());
+    var value = ui.moodDay === today ? Number(ui.mood) : 0;
+    moodBtns.forEach(function (b) {
+      b.setAttribute("aria-pressed", String(Number(b.getAttribute("data-mood")) === value));
+    });
+  }
+  moodBtns.forEach(function (b) {
+    b.addEventListener("click", function () {
+      ui.mood = Number(b.getAttribute("data-mood"));
+      ui.moodDay = Store.fmtDay(new Date());
+      writeUi(ui);
+      renderMood();
+      showBanner("سجّلنا حالتك لهذا اليوم.");
+    });
+  });
+
+  // Routine templates: add a set of recurring tasks in one tap.
+  document.querySelectorAll("[data-template]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var list = TEMPLATES[b.getAttribute("data-template")] || [];
+      list.forEach(function (text) {
+        store.addTask({ text: text, time: "", daily: true });
+      });
+      showBanner("أُضيفت مهام الروتين.");
+    });
+  });
+
+  // 28-day heatmap built from the stored daily counts.
+  function renderHeat() {
+    var history = store.snapshot().progress.history || {};
+    heatEl.textContent = "";
+    for (var i = 27; i >= 0; i--) {
+      var d = new Date();
+      d.setDate(d.getDate() - i);
+      var key = Store.fmtDay(d);
+      var n = history[key] || 0;
+      var cell = document.createElement("span");
+      cell.className = n === 0 ? "" : n === 1 ? "l1" : n === 2 ? "l2" : "l3";
+      cell.title = key + ": " + n + " مهام";
+      heatEl.appendChild(cell);
+    }
+  }
 
   function applyTheme() {
     var root = document.documentElement;
@@ -646,12 +732,17 @@
 
   function showTab(name) {
     if (TABS.indexOf(name) === -1) name = "tasks";
+    // Slide toward the side of the new section: right for later tabs, left for earlier ones.
+    var dir = TABS.indexOf(name) >= TABS.indexOf(currentTab) ? 1 : -1;
+    currentTab = name;
     document.querySelectorAll(".page").forEach(function (p) {
+      p.style.setProperty("--dir", String(dir));
       p.hidden = p.getAttribute("data-page") !== name;
     });
     document.querySelectorAll(".tab").forEach(function (b) {
       b.setAttribute("aria-selected", String(b.getAttribute("data-tab") === name));
     });
+    fab.hidden = name !== "tasks";
     window.scrollTo(0, 0);
     ui.tab = name;
     writeUi(ui);
@@ -675,8 +766,159 @@
     });
   });
 
+  // Floating button: opens the add form on the tasks section and focuses the input.
+  fab.addEventListener("click", function () {
+    showTab("tasks");
+    el.text.focus();
+    el.form.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+
+  // Morning: show the first pending task in large text
+  function renderFirstTask() {
+    var next = store.pendingTasks()[0];
+    var morning = new Date().getHours() < pref("cutoff");
+    firstEl.hidden = !(next && morning);
+    if (firstEl.hidden) return;
+    firstEl.textContent = "";
+    var label = document.createElement("p");
+    label.className = "ft-label";
+    label.textContent = "أول مهمة في يومك";
+    var text = document.createElement("p");
+    text.className = "ft-text";
+    text.textContent = next.text + (next.time ? " · " + next.time : "");
+    firstEl.appendChild(label);
+    firstEl.appendChild(text);
+  }
+
+  // "Start my day": opens the tasks and reads the day's summary aloud
+  startDayBtn.addEventListener("click", function () {
+    showTab("tasks");
+    if (!speak(store.spokenSummary())) showBanner("القراءة الصوتية غير مدعومة في هذا المتصفح.");
+  });
+
+  // Garden: each finished focus session adds a plant
+  function renderGarden() {
+    var list = Array.isArray(ui.garden) ? ui.garden : [];
+    gardenEl.textContent = "";
+    if (!list.length) {
+      var p = document.createElement("p");
+      p.className = "note";
+      p.textContent = "أكمل جلسة تركيز لتزرع أول شجرة.";
+      gardenEl.appendChild(p);
+      return;
+    }
+    list.slice().reverse().forEach(function (e) {
+      var s = document.createElement("span");
+      s.textContent = e;
+      gardenEl.appendChild(s);
+    });
+  }
+  function addToGarden(emoji) {
+    var list = Array.isArray(ui.garden) ? ui.garden : [];
+    list.push(emoji);
+    ui.garden = list.slice(-60);
+    writeUi(ui);
+    renderGarden();
+  }
+
+  /* ---------- Settings page: text size, motion, backgrounds, behavior, reset ---------- */
+  var PREF_DEFAULTS = {
+    size: "normal",
+    reduceMotion: false,
+    wavesOn: true,
+    skyOn: true,
+    haptics: true,
+    confetti: true,
+    cutoff: 12,
+    quiet: false
+  };
+  var PREF_KEYS = Object.keys(PREF_DEFAULTS);
+
+  function pref(key) {
+    return ui[key] === undefined ? PREF_DEFAULTS[key] : ui[key];
+  }
+
+  function applyPrefs() {
+    var root = document.documentElement;
+    root.setAttribute("data-size", String(pref("size")));
+    root.setAttribute("data-motion", pref("reduceMotion") ? "reduce" : "auto");
+    root.setAttribute("data-waves", pref("wavesOn") ? "on" : "off");
+    root.setAttribute("data-sky", pref("skyOn") ? "on" : "off");
+
+    document.querySelectorAll("[data-set]").forEach(function (b) {
+      var key = b.getAttribute("data-set");
+      b.setAttribute("aria-pressed", String(String(pref(key)) === b.getAttribute("data-val")));
+    });
+    document.querySelectorAll("[data-toggle]").forEach(function (c) {
+      c.checked = !!pref(c.getAttribute("data-toggle"));
+    });
+  }
+
+  document.querySelectorAll("[data-set]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var key = b.getAttribute("data-set");
+      var val = b.getAttribute("data-val");
+      ui[key] = key === "cutoff" ? Number(val) : val;
+      writeUi(ui);
+      applyPrefs();
+      renderFirstTask();
+    });
+  });
+
+  document.querySelectorAll("[data-toggle]").forEach(function (c) {
+    c.addEventListener("change", function () {
+      ui[c.getAttribute("data-toggle")] = c.checked;
+      writeUi(ui);
+      applyPrefs();
+    });
+  });
+
+  $("resetPrefs").addEventListener("click", function () {
+    if (!window.confirm("ستعود إعدادات المظهر والسلوك إلى الافتراضي. متابعة؟")) return;
+    PREF_KEYS.forEach(function (k) { delete ui[k]; });
+    delete ui.mode;
+    delete ui.palette;
+    writeUi(ui);
+    applyTheme();
+    applyPrefs();
+    renderFirstTask();
+    showBanner("أُعيدت الإعدادات إلى الافتراضي.");
+  });
+
+  $("clearGarden").addEventListener("click", function () {
+    if (!window.confirm("سيُحذف كل ما زرعته في الحديقة. متابعة؟")) return;
+    ui.garden = [];
+    writeUi(ui);
+    renderGarden();
+    showBanner("تم مسح الحديقة.");
+  });
+
+  // Quiet hours: 11 PM to 7 AM, only when the user turned them on
+  function inQuietHours() {
+    if (!pref("quiet")) return false;
+    var h = new Date().getHours();
+    return h >= 23 || h < 7;
+  }
+
+  // Gentle welcome back after three or more days away, shown once per day
+  function absenceCheck() {
+    var last = store.snapshot().progress.lastActiveDay;
+    if (!last) return;
+    var today = Store.fmtDay(new Date());
+    var days = Math.round((new Date(today + "T00:00:00") - new Date(last + "T00:00:00")) / 86400000);
+    if (days >= 3 && ui.welcomeDay !== today) {
+      ui.welcomeDay = today;
+      writeUi(ui);
+      showBanner("مرحبًا بعودتك. لا بأس بالغياب، ابدأ اليوم بمهمة واحدة فقط.");
+    }
+  }
+
   applyTheme();
+  applyPrefs();
+  renderMood();
+  renderGarden();
   showTab(ui.tab);
+  setTimeout(absenceCheck, 3000);
 
   // The opening screen hides itself; with reduced motion it disappears at once.
   var splash = $("splash");

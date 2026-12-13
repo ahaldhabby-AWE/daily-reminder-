@@ -39,18 +39,38 @@
     <!-- Section 1: daily tasks -->
     <section class="page" id="page-tasks" data-page="tasks" aria-label="المهام">
       <div class="task-actions">
+        <button class="icon-btn" id="startDayBtn" type="button">ابدأ يومي</button>
         <button class="icon-btn" id="focusBtn" type="button">تركيز</button>
         <button class="icon-btn" id="lockBtn" type="button">قفل</button>
         <button class="icon-btn" id="speakBtn" type="button" aria-label="اقرأ مهام اليوم">استماع</button>
       </div>
 
-      <section class="progress" aria-live="polite">
-        <div class="progress-top">
-          <span>إنجاز اليوم</span>
-          <span class="count" id="count">0 من 0</span>
+      <section class="first-task" id="firstTask" hidden></section>
+
+      <section class="card mood" aria-labelledby="moodQ">
+        <p class="mood-q" id="moodQ">كيف تشعر اليوم؟</p>
+        <div class="mood-row">
+          <button type="button" data-mood="1" aria-label="متعب جدًا">😞</button>
+          <button type="button" data-mood="2" aria-label="متعب">😕</button>
+          <button type="button" data-mood="3" aria-label="عادي">😐</button>
+          <button type="button" data-mood="4" aria-label="جيد">🙂</button>
+          <button type="button" data-mood="5" aria-label="ممتاز">😄</button>
         </div>
-        <div class="track"><div class="bar" id="bar"></div></div>
-        <p class="msg" id="msg"></p>
+      </section>
+
+      <section class="progress" aria-live="polite">
+        <div class="progress-body">
+          <svg class="ring" viewBox="0 0 80 80" aria-hidden="true">
+            <circle class="ring-bg" cx="40" cy="40" r="34"/>
+            <circle class="ring-fg" id="ring" cx="40" cy="40" r="34"/>
+          </svg>
+          <div class="progress-text">
+            <span class="count" id="count">0 من 0</span>
+            <p class="msg" id="msg"></p>
+            <p class="next" id="nextTask"></p>
+          </div>
+        </div>
+        <div class="track" hidden><div class="bar" id="bar"></div></div>
         <p class="motivation" id="motivation"></p>
       </section>
 
@@ -63,6 +83,11 @@
         </div>
       </form>
 
+      <div class="templates">
+        <button type="button" class="btn-ghost" data-template="morning">أضف روتين الصباح</button>
+        <button type="button" class="btn-ghost" data-template="evening">أضف روتين المساء</button>
+      </div>
+
       <ul class="list" id="list"></ul>
     </section>
 
@@ -71,6 +96,16 @@
       <section class="progress">
         <p class="streak" id="streak"></p>
         <p class="note">السلسلة تزداد كل يوم تنجز فيه شيئًا، وتبدأ من جديد إذا فاتك يوم.</p>
+      </section>
+
+      <section class="card" aria-labelledby="gardenTitle">
+        <h2 id="gardenTitle">حديقتي</h2>
+        <div class="garden" id="garden"></div>
+      </section>
+
+      <section class="card" aria-labelledby="heatTitle">
+        <h2 id="heatTitle">آخر 28 يومًا</h2>
+        <div class="heat" id="heat" aria-label="خريطة الإنجاز"></div>
       </section>
 
       <section class="report" aria-labelledby="reportTitle">
@@ -120,6 +155,40 @@
       </section>
 
       <section class="card">
+        <h2>الخط والحركة</h2>
+        <p class="note">حجم الخط</p>
+        <div class="seg">
+          <button type="button" data-set="size" data-val="small" aria-pressed="false">صغير</button>
+          <button type="button" data-set="size" data-val="normal" aria-pressed="true">عادي</button>
+          <button type="button" data-set="size" data-val="large" aria-pressed="false">كبير</button>
+        </div>
+        <label><input type="checkbox" data-toggle="reduceMotion"> تقليل الحركة في التطبيق</label>
+        <label><input type="checkbox" data-toggle="wavesOn"> الخلفية المتموجة</label>
+        <label><input type="checkbox" data-toggle="skyOn"> النجوم المتلألئة</label>
+      </section>
+
+      <section class="card">
+        <h2>السلوك</h2>
+        <label><input type="checkbox" data-toggle="haptics"> اهتزاز خفيف عند الإنجاز</label>
+        <label><input type="checkbox" data-toggle="confetti"> احتفال بالقصاصات عند إنجاز كل المهام</label>
+        <label><input type="checkbox" data-toggle="quiet"> ساعات الهدوء: لا تذكيرات من 11 مساءً حتى 7 صباحًا</label>
+        <p class="note">تظهر "أول مهمة في يومك" حتى الساعة:</p>
+        <div class="seg">
+          <button type="button" data-set="cutoff" data-val="10" aria-pressed="false">10 صباحًا</button>
+          <button type="button" data-set="cutoff" data-val="12" aria-pressed="true">12 ظهرًا</button>
+          <button type="button" data-set="cutoff" data-val="14" aria-pressed="false">2 ظهرًا</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>إعادة الضبط</h2>
+        <div class="actions-row">
+          <button type="button" class="btn-ghost" id="resetPrefs">إعادة الإعدادات الافتراضية</button>
+          <button type="button" class="btn-ghost" id="clearGarden">مسح الحديقة</button>
+        </div>
+      </section>
+
+      <section class="card">
         <h2>البيانات</h2>
         <div class="actions-row">
           <button type="button" class="btn-ghost" id="exportBtn">تصدير نسخة احتياطية</button>
@@ -133,10 +202,21 @@
     </section>
   </main>
 
+  <button type="button" class="fab" id="fab" aria-label="إضافة مهمة">+</button>
+
   <nav class="tabbar" aria-label="أقسام التطبيق">
-    <button type="button" class="tab" data-tab="tasks" aria-selected="true">المهام</button>
-    <button type="button" class="tab" data-tab="achievements" aria-selected="false">الإنجازات</button>
-    <button type="button" class="tab" data-tab="settings" aria-selected="false">الإعدادات</button>
+    <button type="button" class="tab" data-tab="tasks" aria-selected="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7h10M10 12h10M10 17h10"/><path d="M3 7l1.5 1.5L7 6M3 12l1.5 1.5L7 11M3 17l1.5 1.5L7 16"/></svg>
+      <span>المهام</span>
+    </button>
+    <button type="button" class="tab" data-tab="achievements" aria-selected="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg>
+      <span>الإنجازات</span>
+    </button>
+    <button type="button" class="tab" data-tab="settings" aria-selected="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+      <span>الإعدادات</span>
+    </button>
   </nav>
 
   <div class="undo" id="undo" role="status" hidden>
@@ -171,6 +251,7 @@
       </div>
       <p class="focus-label">المهمة الآن</p>
       <h2 class="focus-task" id="focusTask"></h2>
+      <p class="plant" id="plant" aria-hidden="true">🌱</p>
       <p class="focus-time" id="focusTime">25:00</p>
       <div class="focus-actions">
         <button type="button" class="btn" id="focusStart">ابدأ</button>

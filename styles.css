@@ -59,7 +59,7 @@ body {
   background: var(--bg);
   color: var(--fg);
   font-family: "Tajawal", system-ui, sans-serif;
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.5;
 }
 
@@ -639,6 +639,130 @@ li.task.done .text { text-decoration: line-through; color: var(--done); }
 .splash-line { margin: 0; color: var(--muted); animation: rise .5s ease .8s both; }
 @keyframes splashOut { to { opacity: 0; visibility: hidden; } }
 @keyframes draw { to { stroke-dashoffset: 0; } }
+
+/* Progress ring, next task, floating add button, tab icons, page slide, streak glow */
+.progress-body { display: flex; gap: 14px; align-items: center; }
+.ring { width: 76px; height: 76px; flex: 0 0 76px; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 7; }
+.ring-bg { stroke: var(--line); }
+.ring-fg {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-dasharray: 213.63;
+  stroke-dashoffset: 213.63;
+  transition: stroke-dashoffset .6s ease;
+}
+.progress-text { min-width: 0; flex: 1; display: grid; gap: 4px; }
+.progress-text .count { font-size: 1.2rem; }
+.progress-text .msg { margin: 0; }
+.next { margin: 0; font-size: .9rem; color: var(--fg); overflow-wrap: anywhere; }
+
+.tab { display: grid; justify-items: center; gap: 2px; }
+.tab svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fab {
+  position: fixed;
+  inset-inline-end: max(18px, env(safe-area-inset-right, 0px));
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font: inherit;
+  font-size: 1.8rem;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .2);
+  z-index: 14;
+  transition: transform .15s ease;
+}
+.fab:active { transform: scale(.92); }
+
+.page:not([hidden]) { animation: pageIn .35s ease both; }
+@keyframes pageIn {
+  from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 28px)); }
+  to { opacity: 1; transform: none; }
+}
+
+.streak.glow { animation: glow 1.6s ease 1; }
+@keyframes glow {
+  0%, 100% { text-shadow: none; }
+  50% { text-shadow: 0 0 12px var(--accent); }
+}
+
+/* Mood check-in, routine templates, 28-day heatmap, growing plant in focus mode */
+.mood-q { margin: 0; font-weight: 700; }
+.mood-row { display: flex; justify-content: space-between; gap: 6px; margin-top: 10px; }
+.mood-row button {
+  font-size: 1.5rem;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  cursor: pointer;
+  transition: transform .15s ease;
+}
+.mood-row button:active { transform: scale(.9); }
+.mood-row button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.templates { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.heat {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+  direction: ltr;
+}
+.heat span {
+  aspect-ratio: 1;
+  border-radius: 6px;
+  background: var(--line);
+}
+.heat .l1 { background: color-mix(in srgb, var(--accent) 30%, var(--line)); }
+.heat .l2 { background: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.heat .l3 { background: var(--accent); }
+.plant { font-size: 3.5rem; margin: 0; line-height: 1; animation: pop .5s ease both; }
+
+/* First task of the morning, garden of finished focus sessions */
+.first-task {
+  display: grid;
+  gap: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+.ft-label { margin: 0; color: var(--muted); font-size: .9rem; }
+.ft-text { margin: 0; font-size: 1.5rem; font-weight: 700; text-wrap: balance; overflow-wrap: anywhere; }
+.garden { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.garden span { font-size: 1.6rem; line-height: 1; }
+
+/* Settings overrides: text size, motion, backgrounds */
+html[data-size="small"] { font-size: 14px; }
+html[data-size="large"] { font-size: 18px; }
+html[data-motion="reduce"] *,
+html[data-motion="reduce"] *::before,
+html[data-motion="reduce"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+html[data-motion="reduce"] #sky,
+html[data-sky="off"] #sky { display: none; }
+html[data-waves="off"] body::before { display: none; }
 
 /* Keyframes */
 @keyframes waves {
