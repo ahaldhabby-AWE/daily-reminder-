@@ -602,7 +602,7 @@
         if (messages.some(function (m) { return m.indexOf("كأس") !== -1; })) confetti();
         if (!wasDone && before < 0.5 && doneRatio() >= 0.5) milestonePulse();
       }
-      if (wasDone || reduceMotion()) { apply(); return; }
+      if (wasDone || motionOff()) { apply(); return; }
       // Let the task nudge right first, then apply the change
       li.classList.add("cashout");
       setTimeout(apply, 260);
@@ -659,7 +659,7 @@
         sound("delete");
         if (removed) showUndo(removed);
       }
-      if (reduceMotion()) { remove(); return; }
+      if (motionOff()) { remove(); return; }
       li.classList.add("leaving");
       setTimeout(remove, 230);
     });
@@ -819,9 +819,57 @@
     if (removed) showUndo(removed);
   });
 
-  function reduceMotion() {
-    return document.documentElement.getAttribute("data-motion") === "reduce";
+  // True when the user asked for less motion, in the app or in the phone's settings.
+  // Named differently from the boolean `reduceMotion` set at startup, so the two never clash.
+  function motionOff() {
+    return document.documentElement.getAttribute("data-motion") === "reduce" || reduceMotion;
   }
+
+  // Opens or closes a settings group with a smooth height, fade and stagger of its items
+  function toggleGroup(d) {
+    if (d.dataset.busy) return;
+    var body = d.querySelector(".group-body");
+    if (!body) return;
+    if (motionOff() || !body.animate) { d.open = !d.open; return; }
+    d.dataset.busy = "1";
+    body.style.overflow = "hidden";
+    var done = function () {
+      body.style.overflow = "";
+      delete d.dataset.busy;
+    };
+    if (!d.open) {
+      d.open = true;
+      var full = body.scrollHeight;
+      var open = body.animate([
+        { height: "0px", opacity: 0, transform: "translateY(-8px)" },
+        { height: full + "px", opacity: 1, transform: "none" }
+      ], { duration: 300, easing: "cubic-bezier(.2, .8, .2, 1)" });
+      open.onfinish = done;
+      Array.prototype.forEach.call(body.children, function (c, i) {
+        c.animate([
+          { opacity: 0, transform: "translateY(6px)" },
+          { opacity: 1, transform: "none" }
+        ], { duration: 240, delay: 60 + i * 30, easing: "ease-out", fill: "backwards" });
+      });
+    } else {
+      var current = body.offsetHeight;
+      var close = body.animate([
+        { height: current + "px", opacity: 1, transform: "none" },
+        { height: "0px", opacity: 0, transform: "translateY(-8px)" }
+      ], { duration: 220, easing: "cubic-bezier(.4, 0, .6, 1)" });
+      close.onfinish = function () {
+        d.open = false;
+        done();
+      };
+    }
+  }
+
+  document.querySelectorAll(".group > summary").forEach(function (s) {
+    s.addEventListener("click", function (e) {
+      e.preventDefault();
+      toggleGroup(s.parentElement);
+    });
+  });
 
   /* ---------- Events ---------- */
   el.form.addEventListener("submit", function (e) {
@@ -1219,7 +1267,7 @@
 
   // A star leaves the checked task and flies to the progress ring
   function flyStar(from) {
-    if (reduceMotion() || !from || !ringEl.getBoundingClientRect) return;
+    if (motionOff() || !from || !ringEl.getBoundingClientRect) return;
     var a = from.getBoundingClientRect();
     var b = ringEl.getBoundingClientRect();
     var star = document.createElement("span");
@@ -1240,7 +1288,7 @@
 
   // The progress card brightens once when the day passes halfway
   function milestonePulse() {
-    if (reduceMotion()) return;
+    if (motionOff()) return;
     var card = document.querySelector("#page-tasks .progress");
     if (!card) return;
     card.classList.remove("milestone");
@@ -1480,10 +1528,10 @@
   document.documentElement.classList.add("booting");
   document.querySelectorAll(".page > *").forEach(function (k) {
     var order = Array.prototype.indexOf.call(k.parentNode.children, k);
-    k.style.setProperty("--gx", Math.round(Math.random() * 240 - 120) + "px");
-    k.style.setProperty("--gy", Math.round(Math.random() * 200 + 120) + "px");
-    k.style.setProperty("--gr", Math.round(Math.random() * 30 - 15) + "deg");
-    k.style.setProperty("--gd", (order * 0.07).toFixed(2) + "s");
+    // Small, upright movement only, so the page never looks scrambled while it settles
+    k.style.setProperty("--gx", Math.round(Math.random() * 24 - 12) + "px");
+    k.style.setProperty("--gy", Math.round(Math.random() * 12 + 10) + "px");
+    k.style.setProperty("--gd", (order * 0.05).toFixed(2) + "s");
   });
   function hideSplash() {
     if (splash) splash.hidden = true;
@@ -1492,10 +1540,44 @@
   if (reduceMotion) hideSplash();
   else setTimeout(hideSplash, 2600);
 
+  // A soft "whoosh" as the opening screen leaves, like moving from one world to another
+  function playWhoosh() {
+    if (!pref("sounds")) return;
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try {
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      var ctx = audioCtx;
+      var len = Math.floor(ctx.sampleRate * 0.7);
+      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      var data = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      var filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.Q.value = 1.2;
+      var t = ctx.currentTime;
+      filter.frequency.setValueAtTime(400, t);
+      filter.frequency.exponentialRampToValueAtTime(2600, t + 0.6);
+      var gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.5, t + 0.15);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(t);
+      src.stop(t + 0.72);
+    } catch (e) { /* sound is optional */ }
+  }
+
   // Opening feel: the colour waves flutter quickly, and the mark gives a small shake with a pop
   if (!reduceMotion) {
     document.documentElement.classList.add("flutter");
     setTimeout(function () { document.documentElement.classList.remove("flutter"); }, 1900);
+    setTimeout(playWhoosh, 1900);
     setTimeout(function () {
       var inner = splash && splash.querySelector(".splash-inner");
       if (inner) inner.classList.add("impact");

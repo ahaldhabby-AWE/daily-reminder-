@@ -91,6 +91,7 @@ body::before {
 .wrap {
   position: relative;
   z-index: 1;
+  overflow-x: hidden; /* cards moving in from the side never widen the page */
   max-width: 520px;
   margin: 0 auto;
   padding-block: 20px 120px;
@@ -670,14 +671,13 @@ li.task.done .text { text-decoration: line-through; color: var(--done); }
 /* Each section rises in after it is shown, like the opening of the reference */
 /* Cards start scattered and gather into place, one after another (set up in app.js) */
 .page:not([hidden]) > * {
-  animation: gather .9s cubic-bezier(.2, .8, .2, 1) both;
+  animation: gather .6s cubic-bezier(.2, .8, .2, 1) both;
   animation-delay: var(--gd, 0s);
 }
 /* Hidden until the opening screen leaves, so the gathering is visible */
 html.booting .page:not([hidden]) > * { opacity: 0; animation: none; }
 @keyframes gather {
-  0% { opacity: 0; transform: translate(var(--gx, 0px), var(--gy, 120px)) rotate(var(--gr, 0deg)) scale(.7); }
-  60% { opacity: 1; }
+  0% { opacity: 0; transform: translate(var(--gx, 0px), var(--gy, 16px)) scale(.97); }
   100% { opacity: 1; transform: none; }
 }
 
@@ -1063,11 +1063,7 @@ html[data-time="night"] body::before {
 }
 .group[open] > summary .chev { transform: rotate(-135deg); }
 .group[open] > summary { margin-bottom: 12px; }
-.group-body { animation: groupIn .28s ease both; }
-@keyframes groupIn {
-  from { opacity: 0; transform: translateY(-6px); }
-  to { opacity: 1; transform: none; }
-}
+/* Opening and closing a group is animated in app.js (toggleGroup) */
 
 /* Respect the system setting: no motion, no starfield animation */
 @media (prefers-reduced-motion: reduce) {
