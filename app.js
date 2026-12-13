@@ -481,12 +481,172 @@
     return Math.floor((now - start) / 86400000);
   }
 
+  /* ---------- Mascot, share card, quick search and long-press menu ---------- */
+  var MOOD_MOUTH = { happy: "M20 35q12 14 24 0", good: "M22 36q10 10 20 0", calm: "M24 39h16" };
+  // A small face that brightens as the day fills up
+  function updateMascot(done, total) {
+    var m = $("mascot");
+    if (!m) return;
+    var ratio = total ? done / total : 0;
+    var mouth = ratio >= 1 ? MOOD_MOUTH.happy : ratio >= 0.5 ? MOOD_MOUTH.good : MOOD_MOUTH.calm;
+    m.innerHTML = '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="currentColor" opacity=".14"/>' +
+      '<circle cx="32" cy="32" r="20" fill="currentColor" opacity=".3"/>' +
+      '<circle cx="25" cy="28" r="2.6" fill="currentColor"/><circle cx="39" cy="28" r="2.6" fill="currentColor"/>' +
+      '<path d="' + mouth + '" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"/></svg>';
+  }
+
+  // Draws today's summary on a square card, then shares it or downloads it
+  function shareDay() {
+    var all = store.sortedTasks();
+    var doneCount = all.filter(function (t) { return store.isDone(t); }).length;
+    var cv = document.createElement("canvas");
+    cv.width = 1080;
+    cv.height = 1080;
+    var c = cv.getContext("2d");
+    var g = c.createLinearGradient(0, 0, 0, 1080);
+    g.addColorStop(0, "#2e6a4e");
+    g.addColorStop(1, "#16352a");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 1080, 1080);
+    c.fillStyle = "#ffffff";
+    c.textAlign = "center";
+    c.font = "bold 110px system-ui, sans-serif";
+    c.fillText("مُذكّر يومي", 540, 250);
+    c.font = "bold 230px system-ui, sans-serif";
+    c.fillText(doneCount + " / " + all.length, 540, 560);
+    c.font = "56px system-ui, sans-serif";
+    c.fillText(all.length && doneCount === all.length ? "أنجزت كل مهام اليوم" : "مهام منجزة اليوم", 540, 690);
+    c.globalAlpha = 0.8;
+    c.font = "40px system-ui, sans-serif";
+    c.fillText(new Date().toLocaleDateString("ar"), 540, 790);
+    c.globalAlpha = 1;
+    cv.toBlob(function (blob) {
+      if (!blob) return;
+      var file = new File([blob], "daily-summary.png", { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: "مُذكّر يومي" }).catch(function () { /* cancelled */ });
+        return;
+      }
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "daily-summary.png";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    }, "image/png");
+  }
+  $("shareDayBtn").addEventListener("click", shareDay);
+
+  // Quick search: finds tasks and sections as you type
+  var quickSearch = $("quickSearch");
+  var searchInput = $("searchInput");
+  var searchResults = $("searchResults");
+  var SECTIONS = [["tasks", "المهام", "Tasks"], ["achievements", "الإنجازات", "Achievements"], ["settings", "الإعدادات", "Settings"]];
+  function runSearch() {
+    var q = searchInput.value.trim().toLowerCase();
+    searchResults.textContent = "";
+    if (!q) return;
+    var hits = [];
+    SECTIONS.forEach(function (s) {
+      if (s[1].toLowerCase().indexOf(q) !== -1 || s[2].toLowerCase().indexOf(q) !== -1) {
+        hits.push({ label: s[1], run: function () { showTab(s[0]); } });
+      }
+    });
+    store.sortedTasks().forEach(function (t) {
+      if (t.text.toLowerCase().indexOf(q) !== -1) hits.push({ label: t.text, run: function () { openSheet(t); } });
+    });
+    if (!hits.length) {
+      var none = document.createElement("li");
+      none.className = "search-empty";
+      none.textContent = tr("لا توجد نتائج");
+      searchResults.appendChild(none);
+      return;
+    }
+    hits.slice(0, 12).forEach(function (h) {
+      var li = document.createElement("li");
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = h.label;
+      b.addEventListener("click", function () {
+        quickSearch.hidden = true;
+        h.run();
+      });
+      li.appendChild(b);
+      searchResults.appendChild(li);
+    });
+  }
+  $("searchBtn").addEventListener("click", function () {
+    quickSearch.hidden = !quickSearch.hidden;
+    if (!quickSearch.hidden) {
+      searchInput.value = "";
+      runSearch();
+      searchInput.focus();
+    }
+  });
+  searchInput.addEventListener("input", runSearch);
+
+  // Long press on a task opens a small menu with the common actions
+  function openQuickMenu(t) {
+    var old = document.getElementById("quickMenu");
+    if (old) old.remove();
+    var backdrop = document.createElement("div");
+    backdrop.className = "quick-backdrop";
+    var menu = document.createElement("div");
+    menu.id = "quickMenu";
+    menu.className = "quick-menu";
+    menu.setAttribute("role", "menu");
+    function close() { backdrop.remove(); menu.remove(); }
+    var items = [
+      [store.isDone(t) ? tr("إلغاء الإنجاز") : tr("تم الإنجاز"), function () {
+        var r = store.toggleDone(t.id);
+        if (r.length) showBanner(r.join(" · "));
+      }],
+      [tr("تعديل"), function () { openSheet(t); }],
+      [tr("تأجيل"), function () { store.postpone(t.id); }],
+      [tr("حذف"), function () {
+        var removed = store.deleteTask(t.id);
+        sound("delete");
+        if (removed) showUndo(removed);
+      }]
+    ];
+    items.forEach(function (it) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("role", "menuitem");
+      b.textContent = it[0];
+      b.addEventListener("click", function () { close(); it[1](); });
+      menu.appendChild(b);
+    });
+    backdrop.addEventListener("click", close);
+    document.body.appendChild(backdrop);
+    document.body.appendChild(menu);
+  }
+
+  var lastDone = null;
+  function tweenCount(from, to, total) {
+    if (motionOff()) { el.count.textContent = to + " من " + total; return; }
+    var startT = null;
+    var dur = 420;
+    function step(t) {
+      if (startT === null) startT = t;
+      var k = Math.min(1, (t - startT) / dur);
+      el.count.textContent = Math.round(from + (to - from) * k) + " من " + total;
+      if (k < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
   function render() {
     var all = store.sortedTasks();
     var doneCount = all.filter(function (t) { return store.isDone(t); }).length;
     var total = all.length;
 
-    el.count.textContent = doneCount + " من " + total;
+    // The number counts up or down to its new value instead of jumping
+    if (lastDone === null || lastDone === doneCount) el.count.textContent = doneCount + " من " + total;
+    else tweenCount(lastDone, doneCount, total);
+    lastDone = doneCount;
+    updateMascot(doneCount, total);
 
     // Progress ring and the next task in line
     var pct = total ? doneCount / total : 0;
@@ -617,8 +777,17 @@
     var nowStr = pad2(new Date().getHours()) + ":" + pad2(new Date().getMinutes());
     var late = !done && !!t.time && t.time < nowStr;
     if (late) li.classList.add("late");
+    // Within the next half hour, the task is marked as coming up
+    var soon = false;
+    if (!done && !late && t.time) {
+      var now = new Date();
+      var diff = Number(t.time.slice(0, 2)) * 60 + Number(t.time.slice(3, 5)) - (now.getHours() * 60 + now.getMinutes());
+      soon = diff >= 0 && diff <= 30;
+    }
+    if (soon) li.classList.add("soon");
     if (t.time) parts.push(t.time);
     if (late) parts.push(tr("متأخرة"));
+    if (soon) parts.push(tr("قريبًا"));
     var sched = scheduleLabel(t);
     if (sched) parts.push(sched);
     if (parts.length) {
@@ -667,6 +836,38 @@
 
     // Tapping the text opens the details sheet
     body.addEventListener("click", function () { openSheet(t); });
+
+    // Long press (about half a second) opens the quick menu; a short tap works as before
+    var pressTimer = null;
+    var pressX = 0;
+    var pressY = 0;
+    var longFired = false;
+    li.addEventListener("pointerdown", function (e) {
+      if (e.target.closest && e.target.closest("button")) return;
+      longFired = false;
+      pressX = e.clientX;
+      pressY = e.clientY;
+      clearTimeout(pressTimer);
+      pressTimer = setTimeout(function () {
+        longFired = true;
+        buzz(20);
+        openQuickMenu(t);
+      }, 500);
+    });
+    li.addEventListener("pointermove", function (e) {
+      if (Math.abs(e.clientX - pressX) + Math.abs(e.clientY - pressY) > 12) clearTimeout(pressTimer);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) {
+      li.addEventListener(ev, function () { clearTimeout(pressTimer); });
+    });
+    // After a long press, the release should not also count as a tap
+    li.addEventListener("click", function (e) {
+      if (longFired) {
+        longFired = false;
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    }, true);
 
     li.appendChild(check);
     li.appendChild(body);
@@ -1098,7 +1299,14 @@
     });
     document.querySelectorAll(".tab").forEach(function (b) {
       b.setAttribute("aria-selected", String(b.getAttribute("data-tab") === name));
+      b.classList.remove("tick");
     });
+    // A small tick on the chosen tab, so the tap feels acknowledged
+    var chosen = document.querySelector('.tab[data-tab="' + name + '"]');
+    if (chosen && !motionOff()) {
+      void chosen.offsetWidth;
+      chosen.classList.add("tick");
+    }
     fab.hidden = name !== "tasks";
     window.scrollTo(0, 0);
     ui.tab = name;
@@ -1524,14 +1732,23 @@
   // The opening screen hides itself; with reduced motion it disappears at once.
   var splash = $("splash");
   var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  // Every card gets a random scatter point, and the cards gather into place when the opening screen leaves
+  // The page takes a soft tint from the time of day: morning, day, evening or night
+  function setTimeOfDay() {
+    var h = new Date().getHours();
+    var tod = h >= 5 && h < 11 ? "morning" : h >= 11 && h < 17 ? "day" : h >= 17 && h < 20 ? "evening" : "night";
+    document.documentElement.setAttribute("data-tod", tod);
+  }
+  setTimeOfDay();
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) setTimeOfDay(); });
+  // Every card starts scattered around the screen and gathers into place when the opening screen leaves
   document.documentElement.classList.add("booting");
   document.querySelectorAll(".page > *").forEach(function (k) {
     var order = Array.prototype.indexOf.call(k.parentNode.children, k);
-    // Small, upright movement only, so the page never looks scrambled while it settles
-    k.style.setProperty("--gx", Math.round(Math.random() * 24 - 12) + "px");
-    k.style.setProperty("--gy", Math.round(Math.random() * 12 + 10) + "px");
-    k.style.setProperty("--gd", (order * 0.05).toFixed(2) + "s");
+    // Scattered start point, a little tilted; the cards settle upright in their own order
+    k.style.setProperty("--gx", Math.round(Math.random() * 180 - 90) + "px");
+    k.style.setProperty("--gy", Math.round(Math.random() * 80 + 60) + "px");
+    k.style.setProperty("--gr", (Math.random() * 16 - 8).toFixed(1) + "deg");
+    k.style.setProperty("--gd", (order * 0.07).toFixed(2) + "s");
   });
   function hideSplash() {
     if (splash) splash.hidden = true;
@@ -1652,7 +1869,7 @@
     "ابدأ بأسهل مهمة، دقيقة واحدة تكفي.": "Start with the easiest task, one minute is enough.",
     "أحسنت، واصل فأنت على الطريق.": "Well done, keep going.",
     "لا توجد مهام بعد.": "No tasks yet.",
-    "غدًا": "Tomorrow", "حذف": "Delete", "متأخرة": "Late", "يومية": "Daily",
+    "غدًا": "Tomorrow", "حذف": "Delete", "متأخرة": "Late", "قريبًا": "Soon", "يومية": "Daily",
     "وقت العمل": "Work time", "استراحة": "Break", "إيقاف مؤقت": "Pause",
     "لا توجد مهمة متبقية. أحسنت!": "No tasks left. Well done!",
     "لا تنسَ أعمالك اليومية.": "Don't forget your daily tasks.",

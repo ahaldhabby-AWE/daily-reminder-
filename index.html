@@ -43,7 +43,13 @@
         <button class="icon-btn" id="focusBtn" type="button">تركيز</button>
         <button class="icon-btn" id="lockBtn" type="button">قفل</button>
         <button class="icon-btn" id="speakBtn" type="button" aria-label="اقرأ مهام اليوم">استماع</button>
+        <button class="icon-btn" id="searchBtn" type="button" aria-label="بحث سريع">بحث</button>
       </div>
+
+      <section class="quick-search" id="quickSearch" hidden>
+        <input type="search" id="searchInput" placeholder="ابحث في المهام أو الأقسام" aria-label="بحث سريع">
+        <ul class="search-results" id="searchResults"></ul>
+      </section>
 
       <section class="first-task" id="firstTask" hidden></section>
 
@@ -60,6 +66,7 @@
 
       <section class="progress" aria-live="polite">
         <div class="progress-body">
+          <div class="mascot" id="mascot" aria-hidden="true"></div>
           <svg class="ring" viewBox="0 0 80 80" aria-hidden="true">
             <circle class="ring-bg" cx="40" cy="40" r="34"/>
             <circle class="ring-fg" id="ring" cx="40" cy="40" r="34"/>
@@ -67,6 +74,7 @@
           <div class="progress-text">
             <span class="count" id="count">0 من 0</span>
             <p class="msg" id="msg"></p>
+            <button class="icon-btn share-day" id="shareDayBtn" type="button">شارك ملخص اليوم</button>
             <p class="next" id="nextTask"></p>
           </div>
         </div>
