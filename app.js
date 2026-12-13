@@ -614,6 +614,77 @@
 
   el.banner.addEventListener("click", hideBanner);
 
+  /* ---------- Sections, theme mode and color, opening screen ---------- */
+  var UI_KEY = "daily-reminder-v2-ui";
+  var TABS = ["tasks", "achievements", "settings"];
+  var MODES = ["system", "light", "dark"];
+  var PALETTES = ["green", "blue", "warm"];
+
+  function readUi() {
+    try { return JSON.parse(storage.getItem(UI_KEY)) || {}; } catch (e) { return {}; }
+  }
+  function writeUi(prefs) {
+    try { storage.setItem(UI_KEY, JSON.stringify(prefs)); } catch (e) { /* storage unavailable */ }
+  }
+  var ui = readUi();
+
+  function applyTheme() {
+    var root = document.documentElement;
+    var mode = MODES.indexOf(ui.mode) !== -1 ? ui.mode : "system";
+    var palette = PALETTES.indexOf(ui.palette) !== -1 ? ui.palette : "green";
+    if (mode === "system") root.removeAttribute("data-theme");
+    else root.setAttribute("data-theme", mode);
+    root.setAttribute("data-palette", palette);
+
+    document.querySelectorAll("[data-mode]").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-mode") === mode));
+    });
+    document.querySelectorAll("[data-pal]").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-pal") === palette));
+    });
+  }
+
+  function showTab(name) {
+    if (TABS.indexOf(name) === -1) name = "tasks";
+    document.querySelectorAll(".page").forEach(function (p) {
+      p.hidden = p.getAttribute("data-page") !== name;
+    });
+    document.querySelectorAll(".tab").forEach(function (b) {
+      b.setAttribute("aria-selected", String(b.getAttribute("data-tab") === name));
+    });
+    window.scrollTo(0, 0);
+    ui.tab = name;
+    writeUi(ui);
+  }
+
+  document.querySelectorAll(".tab").forEach(function (b) {
+    b.addEventListener("click", function () { showTab(b.getAttribute("data-tab")); });
+  });
+  document.querySelectorAll("[data-mode]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      ui.mode = b.getAttribute("data-mode");
+      writeUi(ui);
+      applyTheme();
+    });
+  });
+  document.querySelectorAll("[data-pal]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      ui.palette = b.getAttribute("data-pal");
+      writeUi(ui);
+      applyTheme();
+    });
+  });
+
+  applyTheme();
+  showTab(ui.tab);
+
+  // The opening screen hides itself; with reduced motion it disappears at once.
+  var splash = $("splash");
+  var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  function hideSplash() { if (splash) splash.hidden = true; }
+  if (reduceMotion) hideSplash();
+  else setTimeout(hideSplash, 2600);
+
   /* ---------- Start ---------- */
   el.date.textContent = new Date().toLocaleDateString("ar", {
     weekday: "long",

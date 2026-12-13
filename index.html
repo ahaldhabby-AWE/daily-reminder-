@@ -13,79 +13,131 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <!-- Opening screen: the mark draws itself, then the app appears -->
+  <div id="splash" aria-hidden="true">
+    <div class="splash-inner">
+      <div class="splash-mark">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg>
+      </div>
+      <p class="splash-title">مُذكّر يومي</p>
+      <p class="splash-line">ابدأ يومك بخطوة صغيرة.</p>
+    </div>
+  </div>
+
   <canvas id="sky" aria-hidden="true"></canvas>
+
   <main class="wrap">
     <header class="top">
       <div>
         <h1>مُذكّر يومي</h1>
         <p class="date" id="date"></p>
       </div>
-      <div class="top-actions">
-        <button class="icon-btn" id="focusBtn" type="button">تركيز</button>
-        <button class="icon-btn" id="lockBtn" type="button">قفل</button>
-        <button class="icon-btn" id="speakBtn" type="button" aria-label="اقرأ مهام اليوم">استماع</button>
-      </div>
     </header>
 
     <div class="banner" id="banner" role="status" hidden></div>
 
-    <section class="progress" aria-live="polite">
-      <div class="progress-top">
-        <span>إنجاز اليوم</span>
-        <span class="count" id="count">0 من 0</span>
+    <!-- Section 1: daily tasks -->
+    <section class="page" id="page-tasks" data-page="tasks" aria-label="المهام">
+      <div class="task-actions">
+        <button class="icon-btn" id="focusBtn" type="button">تركيز</button>
+        <button class="icon-btn" id="lockBtn" type="button">قفل</button>
+        <button class="icon-btn" id="speakBtn" type="button" aria-label="اقرأ مهام اليوم">استماع</button>
       </div>
-      <div class="track"><div class="bar" id="bar"></div></div>
-      <p class="msg" id="msg"></p>
-      <p class="streak" id="streak"></p>
-      <p class="motivation" id="motivation"></p>
-    </section>
 
-    <form class="add" id="form">
-      <input type="text" id="text" placeholder="ماذا تريد أن تنجز؟" maxlength="120" required>
-      <div class="row">
-        <input type="time" id="time" aria-label="وقت المهمة">
-        <label><input type="checkbox" id="daily"> تتكرر يوميًا</label>
-        <button class="btn" type="submit">أضف</button>
-      </div>
-    </form>
-
-    <ul class="list" id="list"></ul>
-
-    <section class="report" aria-labelledby="reportTitle">
-      <h2 id="reportTitle">تقرير الأسبوع</h2>
-      <p class="note" id="reportTotal"></p>
-      <div class="chart" id="chart"></div>
-      <p class="note" id="reportMeta"></p>
-      <div class="challenge">
+      <section class="progress" aria-live="polite">
         <div class="progress-top">
-          <span id="challengeTitle"></span>
-          <span id="challengeCount"></span>
+          <span>إنجاز اليوم</span>
+          <span class="count" id="count">0 من 0</span>
         </div>
-        <div class="track"><div class="bar" id="challengeBar"></div></div>
-      </div>
+        <div class="track"><div class="bar" id="bar"></div></div>
+        <p class="msg" id="msg"></p>
+        <p class="motivation" id="motivation"></p>
+      </section>
+
+      <form class="add" id="form">
+        <input type="text" id="text" placeholder="ماذا تريد أن تنجز؟" maxlength="120" required>
+        <div class="row">
+          <input type="time" id="time" aria-label="وقت المهمة">
+          <label><input type="checkbox" id="daily"> تتكرر يوميًا</label>
+          <button class="btn" type="submit">أضف</button>
+        </div>
+      </form>
+
+      <ul class="list" id="list"></ul>
     </section>
 
-    <section class="stickers" aria-labelledby="stickersTitle">
-      <h2 id="stickersTitle">ملصقاتي <span id="stickerCount">0</span></h2>
-      <div class="sticker-row" id="stickerRow"></div>
+    <!-- Section 2: achievements -->
+    <section class="page" id="page-achievements" data-page="achievements" aria-label="الإنجازات" hidden>
+      <section class="progress">
+        <p class="streak" id="streak"></p>
+        <p class="note">السلسلة تزداد كل يوم تنجز فيه شيئًا، وتبدأ من جديد إذا فاتك يوم.</p>
+      </section>
+
+      <section class="report" aria-labelledby="reportTitle">
+        <h2 id="reportTitle">تقرير الأسبوع</h2>
+        <p class="note" id="reportTotal"></p>
+        <div class="chart" id="chart"></div>
+        <p class="note" id="reportMeta"></p>
+        <div class="challenge">
+          <div class="progress-top">
+            <span id="challengeTitle"></span>
+            <span id="challengeCount"></span>
+          </div>
+          <div class="track"><div class="bar" id="challengeBar"></div></div>
+        </div>
+      </section>
+
+      <section class="stickers" aria-labelledby="stickersTitle">
+        <h2 id="stickersTitle">ملصقاتي <span id="stickerCount">0</span></h2>
+        <div class="sticker-row" id="stickerRow"></div>
+      </section>
     </section>
 
-    <details class="settings">
-      <summary>الإعدادات</summary>
-      <label><input type="checkbox" id="remindSetting"> تذكير داخل الصفحة كل 30 دقيقة</label>
-      <label><input type="checkbox" id="speakSetting"> قراءة التذكير بصوت عالٍ</label>
-      <label><input type="checkbox" id="notifySetting"> إشعارات النظام عندما تكون الصفحة في الخلفية</label>
-      <div class="actions-row">
-        <button type="button" class="btn-ghost" id="exportBtn">تصدير نسخة احتياطية</button>
-        <button type="button" class="btn-ghost" id="importBtn">استيراد نسخة</button>
-        <button type="button" class="btn-ghost" id="installBtn" hidden>تثبيت التطبيق</button>
-      </div>
-      <input type="file" id="importFile" accept="application/json,.json" hidden>
-      <p class="note">التذكير داخل الصفحة يعمل والصفحة مفتوحة. الإشعارات تظهر والصفحة في الخلفية فقط، وإذا أُغلق المتصفح تماماً استخدم منبهات الهاتف.</p>
-    </details>
+    <!-- Section 3: settings, its own page -->
+    <section class="page" id="page-settings" data-page="settings" aria-label="الإعدادات" hidden>
+      <section class="card">
+        <h2>التذكير والصوت</h2>
+        <label><input type="checkbox" id="remindSetting"> تذكير داخل الصفحة كل 30 دقيقة</label>
+        <label><input type="checkbox" id="speakSetting"> قراءة التذكير بصوت عالٍ</label>
+        <label><input type="checkbox" id="notifySetting"> إشعارات النظام عندما تكون الصفحة في الخلفية</label>
+        <p class="note">التذكير داخل الصفحة يعمل والصفحة مفتوحة. الإشعارات تظهر والصفحة في الخلفية فقط، وإذا أُغلق المتصفح تماماً استخدم منبهات الهاتف.</p>
+      </section>
 
-    <p class="foot">تُحفظ المهام والملصقات على هذا الجهاز فقط.</p>
+      <section class="card">
+        <h2>المظهر</h2>
+        <p class="note">الوضع</p>
+        <div class="seg">
+          <button type="button" data-mode="system" aria-pressed="true">تلقائي</button>
+          <button type="button" data-mode="light" aria-pressed="false">فاتح</button>
+          <button type="button" data-mode="dark" aria-pressed="false">داكن</button>
+        </div>
+        <p class="note">لون الثيم</p>
+        <div class="seg">
+          <button type="button" class="pal-btn" data-pal="green" style="--sw:#2e6a4e" aria-pressed="true">أخضر</button>
+          <button type="button" class="pal-btn" data-pal="blue" style="--sw:#2b5f8a" aria-pressed="false">أزرق</button>
+          <button type="button" class="pal-btn" data-pal="warm" style="--sw:#8a5a2b" aria-pressed="false">بني دافئ</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>البيانات</h2>
+        <div class="actions-row">
+          <button type="button" class="btn-ghost" id="exportBtn">تصدير نسخة احتياطية</button>
+          <button type="button" class="btn-ghost" id="importBtn">استيراد نسخة</button>
+          <button type="button" class="btn-ghost" id="installBtn" hidden>تثبيت التطبيق</button>
+        </div>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+      </section>
+
+      <p class="foot">تُحفظ المهام والملصقات على هذا الجهاز فقط.</p>
+    </section>
   </main>
+
+  <nav class="tabbar" aria-label="أقسام التطبيق">
+    <button type="button" class="tab" data-tab="tasks" aria-selected="true">المهام</button>
+    <button type="button" class="tab" data-tab="achievements" aria-selected="false">الإنجازات</button>
+    <button type="button" class="tab" data-tab="settings" aria-selected="false">الإعدادات</button>
+  </nav>
 
   <div class="undo" id="undo" role="status" hidden>
     <span id="undoText"></span>
