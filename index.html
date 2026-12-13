@@ -42,38 +42,59 @@
       <form class="add composer" id="form">
         <div class="compose-row">
           <span class="compose-dot" aria-hidden="true"></span>
-          <input type="text" id="text" placeholder="أضف مهمة..." maxlength="120" required>
+          <input type="text" id="text" placeholder="أضف مهمة..." maxlength="120" required autocomplete="off">
           <button class="send" type="submit" aria-label="أضف المهمة">↑</button>
         </div>
-        <div class="compose-chips">
-          <button type="button" class="chip" id="chipTime" aria-pressed="false">الموعد</button>
-          <button type="button" class="chip" id="chipRepeat" aria-pressed="false">التكرار</button>
+        <!-- Shows as soon as the user starts typing -->
+        <div class="compose-tools" id="composeTools" hidden>
+          <button type="button" class="chip" id="myDayChip" aria-pressed="false">☀ My Day</button>
+          <button type="button" class="chip" id="dueChip" data-pop="due" aria-pressed="false">تاريخ الاستحقاق</button>
+          <button type="button" class="chip" id="remindChip" data-pop="remind" aria-pressed="false">ذكّرني</button>
+          <button type="button" class="chip" id="repeatChip" data-pop="repeat" aria-pressed="false">التكرار</button>
         </div>
-        <div class="row" id="timeRow" hidden>
-          <input type="time" id="time" aria-label="وقت المهمة">
-        </div>
-        <!-- Repeat options are kept in the code but hidden here; they still appear when editing a task -->
-        <div class="seg repeat-seg" id="repeatSeg" role="group" aria-label="التكرار" hidden>
-          <button type="button" data-repeat="once" aria-pressed="true">مرة واحدة</button>
-          <button type="button" data-repeat="daily" aria-pressed="false">يوميًا</button>
-          <button type="button" data-repeat="days" aria-pressed="false">أيام محددة</button>
-          <button type="button" data-repeat="every" aria-pressed="false">كل عدة أيام</button>
-          <button type="button" data-repeat="monthly" aria-pressed="false">شهريًا</button>
-        </div>
-        <div class="weekdays" id="weekdays" hidden>
-          <button type="button" data-day="0" aria-pressed="false">الأحد</button>
-          <button type="button" data-day="1" aria-pressed="false">الاثنين</button>
-          <button type="button" data-day="2" aria-pressed="false">الثلاثاء</button>
-          <button type="button" data-day="3" aria-pressed="false">الأربعاء</button>
-          <button type="button" data-day="4" aria-pressed="false">الخميس</button>
-          <button type="button" data-day="5" aria-pressed="false">الجمعة</button>
-          <button type="button" data-day="6" aria-pressed="false">السبت</button>
-        </div>
-        <div class="repeat-extra" id="everyBox" hidden>
-          <label>كل <input type="number" id="everyN" min="2" max="30" value="3" inputmode="numeric"> أيام</label>
-        </div>
-        <div class="repeat-extra" id="monthlyBox" hidden>
-          <label>يوم <input type="number" id="monthDay" min="1" max="31" value="1" inputmode="numeric"> من كل شهر</label>
+        <div class="compose-pop" id="composePop" hidden>
+          <div class="pop-panel" id="popDue" hidden>
+            <button type="button" data-due="today">اليوم</button>
+            <button type="button" data-due="tomorrow">غدًا</button>
+            <button type="button" data-due="nextweek">الأسبوع القادم</button>
+            <label class="pop-date">أو تاريخ محدد <input type="date" id="dueInput" aria-label="تاريخ الاستحقاق"></label>
+          </div>
+          <div class="pop-panel" id="popRemind" hidden>
+            <button type="button" data-remind="hour">بعد ساعة</button>
+            <button type="button" data-remind="09:00">9:00 صباحًا</button>
+            <button type="button" data-remind="18:00">6:00 مساءً</button>
+            <label class="pop-date">أو وقت محدد <input type="time" id="time" aria-label="وقت التذكير"></label>
+          </div>
+          <div class="pop-panel" id="popRepeat" hidden>
+            <button type="button" data-preset="once">مرة واحدة</button>
+            <button type="button" data-preset="daily">يوميًا</button>
+            <button type="button" data-preset="weekdays">أيام العمل</button>
+            <button type="button" data-preset="weekly">أسبوعيًا</button>
+            <button type="button" data-preset="monthly">شهريًا</button>
+            <p class="pop-sub">مخصص</p>
+            <div class="seg repeat-seg" id="repeatSeg" role="group" aria-label="التكرار">
+            <button type="button" data-repeat="once" aria-pressed="true">مرة واحدة</button>
+            <button type="button" data-repeat="daily" aria-pressed="false">يوميًا</button>
+            <button type="button" data-repeat="days" aria-pressed="false">أيام محددة</button>
+            <button type="button" data-repeat="every" aria-pressed="false">كل عدة أيام</button>
+            <button type="button" data-repeat="monthly" aria-pressed="false">شهريًا</button>
+          </div>
+            <div class="weekdays" id="weekdays" hidden>
+            <button type="button" data-day="0" aria-pressed="false">الأحد</button>
+            <button type="button" data-day="1" aria-pressed="false">الاثنين</button>
+            <button type="button" data-day="2" aria-pressed="false">الثلاثاء</button>
+            <button type="button" data-day="3" aria-pressed="false">الأربعاء</button>
+            <button type="button" data-day="4" aria-pressed="false">الخميس</button>
+            <button type="button" data-day="5" aria-pressed="false">الجمعة</button>
+            <button type="button" data-day="6" aria-pressed="false">السبت</button>
+          </div>
+            <div class="repeat-extra" id="everyBox" hidden>
+              <label>كل <input type="number" id="everyN" min="2" max="30" value="3" inputmode="numeric"> أيام</label>
+            </div>
+            <div class="repeat-extra" id="monthlyBox" hidden>
+              <label>يوم <input type="number" id="monthDay" min="1" max="31" value="1" inputmode="numeric"> من كل شهر</label>
+            </div>
+          </div>
         </div>
       </form>
 
@@ -381,38 +402,75 @@
       <div class="grip" aria-hidden="true"></div>
       <p class="focus-label" id="sheetLabel">تعديل المهمة</p>
       <form id="editForm" class="edit-form">
-        <input type="text" id="editText" maxlength="120" required aria-label="نص المهمة">
-        <div class="row">
-          <input type="time" id="editTime" aria-label="وقت المهمة">
+        <div class="edit-title-row">
+          <span class="compose-dot" aria-hidden="true"></span>
+          <input type="text" id="editText" maxlength="120" required aria-label="نص المهمة">
         </div>
-        <div class="seg repeat-seg" id="editRepeatSeg" role="group" aria-label="التكرار">
-          <button type="button" data-repeat="once" aria-pressed="true">مرة واحدة</button>
-          <button type="button" data-repeat="daily" aria-pressed="false">يوميًا</button>
-          <button type="button" data-repeat="days" aria-pressed="false">أيام محددة</button>
-          <button type="button" data-repeat="every" aria-pressed="false">كل عدة أيام</button>
-          <button type="button" data-repeat="monthly" aria-pressed="false">شهريًا</button>
-        </div>
-        <div class="weekdays" id="editWeekdays" hidden>
-          <button type="button" data-day="0" aria-pressed="false">الأحد</button>
-          <button type="button" data-day="1" aria-pressed="false">الاثنين</button>
-          <button type="button" data-day="2" aria-pressed="false">الثلاثاء</button>
-          <button type="button" data-day="3" aria-pressed="false">الأربعاء</button>
-          <button type="button" data-day="4" aria-pressed="false">الخميس</button>
-          <button type="button" data-day="5" aria-pressed="false">الجمعة</button>
-          <button type="button" data-day="6" aria-pressed="false">السبت</button>
-        </div>
-        <div class="repeat-extra" id="editEveryBox" hidden>
-          <label>كل <input type="number" id="editEveryN" min="2" max="30" value="3" inputmode="numeric"> أيام</label>
-        </div>
-        <div class="repeat-extra" id="editMonthlyBox" hidden>
-          <label>يوم <input type="number" id="editMonthDay" min="1" max="31" value="1" inputmode="numeric"> من كل شهر</label>
+        <div class="edit-list">
+          <div class="edit-row">
+            <label for="editMyDay">أضف إلى يومي</label>
+            <input type="checkbox" class="switch" id="editMyDay">
+          </div>
+          <div class="edit-row">
+            <label for="editTime">ذكّرني</label>
+            <span class="edit-control">
+              <input type="time" id="editTime" aria-label="وقت التذكير">
+              <button type="button" class="clear" id="editTimeClear" aria-label="إزالة التذكير">×</button>
+            </span>
+          </div>
+          <div class="edit-row">
+            <label for="editDue">تاريخ الاستحقاق</label>
+            <span class="edit-control">
+              <input type="date" id="editDue" aria-label="تاريخ الاستحقاق">
+              <button type="button" class="clear" id="editDueClear" aria-label="إزالة تاريخ الاستحقاق">×</button>
+            </span>
+          </div>
+          <div class="edit-row edit-row-stack">
+            <div class="edit-row-head">
+              <button type="button" class="row-toggle" id="editRepeatToggle" aria-expanded="false">
+                <span>التكرار</span><span class="edit-value" id="editRepeatLabel">لا يتكرر</span>
+              </button>
+              <button type="button" class="clear" id="editRepeatClear" aria-label="إزالة التكرار">×</button>
+            </div>
+            <div id="editRepeatBox" hidden>
+              <div class="seg repeat-seg" id="editRepeatSeg" role="group" aria-label="التكرار">
+            <button type="button" data-repeat="once" aria-pressed="true">مرة واحدة</button>
+            <button type="button" data-repeat="daily" aria-pressed="false">يوميًا</button>
+            <button type="button" data-repeat="days" aria-pressed="false">أيام محددة</button>
+            <button type="button" data-repeat="every" aria-pressed="false">كل عدة أيام</button>
+            <button type="button" data-repeat="monthly" aria-pressed="false">شهريًا</button>
+          </div>
+              <div class="weekdays" id="editWeekdays" hidden>
+            <button type="button" data-day="0" aria-pressed="false">الأحد</button>
+            <button type="button" data-day="1" aria-pressed="false">الاثنين</button>
+            <button type="button" data-day="2" aria-pressed="false">الثلاثاء</button>
+            <button type="button" data-day="3" aria-pressed="false">الأربعاء</button>
+            <button type="button" data-day="4" aria-pressed="false">الخميس</button>
+            <button type="button" data-day="5" aria-pressed="false">الجمعة</button>
+            <button type="button" data-day="6" aria-pressed="false">السبت</button>
+          </div>
+              <div class="repeat-extra" id="editEveryBox" hidden>
+                <label>كل <input type="number" id="editEveryN" min="2" max="30" value="3" inputmode="numeric"> أيام</label>
+              </div>
+              <div class="repeat-extra" id="editMonthlyBox" hidden>
+                <label>يوم <input type="number" id="editMonthDay" min="1" max="31" value="1" inputmode="numeric"> من كل شهر</label>
+              </div>
+            </div>
+          </div>
+          <div class="edit-row edit-row-stack">
+            <button type="button" class="row-toggle" id="editNoteBtn" aria-expanded="false">
+              <span>+ أضف ملاحظة</span>
+            </button>
+            <textarea id="editNote" rows="3" maxlength="500" hidden aria-label="ملاحظة"></textarea>
+          </div>
         </div>
         <p class="note error" id="editError" role="alert" hidden></p>
+        <p class="edit-created" id="editCreated"></p>
         <div class="sheet-actions">
           <button type="submit" class="btn" id="editSave">حفظ</button>
           <button type="button" class="btn-ghost" id="editCancel">إغلاق</button>
           <button type="button" class="btn-ghost" id="editUndoDone" hidden>إلغاء الإتمام</button>
-          <button type="button" class="btn-ghost danger" id="editDelete">حذف المهمة</button>
+          <button type="button" class="btn-ghost danger" id="editDelete" aria-label="حذف المهمة">🗑 حذف المهمة</button>
         </div>
       </form>
     </div>

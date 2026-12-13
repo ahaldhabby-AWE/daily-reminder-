@@ -1236,3 +1236,153 @@ form.composer .compose-row input[type="text"] {
   }
   .heat { grid-template-columns: repeat(14, minmax(0, 1fr)); }
 }
+
+/* Composer tools: appear while typing, then option panels below the bar */
+.compose-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.compose-pop { margin-top: 2px; }
+.pop-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.pop-panel > button {
+  font: inherit;
+  font-size: .9rem;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+.pop-panel > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pop-date {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  color: var(--muted);
+  font-size: .9rem;
+}
+.pop-date input {
+  font: inherit;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+}
+.pop-sub { width: 100%; margin: 6px 0 0; color: var(--muted); font-size: .9rem; }
+.pop-panel .repeat-seg,
+.pop-panel .weekdays { width: 100%; margin-top: 0; }
+
+/* Details sheet: grouped rows, like a native task editor */
+.edit-title-row { display: flex; align-items: center; gap: 12px; }
+.edit-form .edit-title-row input[type="text"] {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 8px 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.edit-list { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--surface); }
+.edit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  min-height: 48px;
+}
+.edit-row:last-child { border-bottom: 0; }
+.edit-row-stack { flex-direction: column; align-items: stretch; }
+.edit-row-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.row-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.edit-value { color: var(--muted); font-size: .95rem; }
+.edit-control { display: flex; align-items: center; gap: 6px; }
+.edit-form .edit-control input[type] {
+  width: auto;
+  font: inherit;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+}
+.clear {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch {
+  appearance: none;
+  position: relative;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--line);
+  cursor: pointer;
+  flex: none;
+  transition: background-color .2s ease;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  inset-inline-start: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  transition: inset-inline-start .2s ease;
+}
+.switch:checked { background: var(--accent); }
+.switch:checked::after { inset-inline-start: 23px; }
+.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.edit-form textarea {
+  width: 100%;
+  margin-top: 8px;
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+  resize: vertical;
+}
+.edit-created { margin: 4px 0 0; color: var(--muted); font-size: .85rem; }
+
+/* Overdue task: red, like the reference */
+li.task.overdue .meta { color: #c0403a; font-weight: 700; }

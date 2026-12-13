@@ -70,6 +70,15 @@
     return out.sort(function (a, b) { return a - b; });
   }
 
+  // Due date as YYYY-MM-DD, or "" when empty or not a real date
+  function normalizeDue(value) {
+    var v = String(value || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return "";
+    var d = new Date(v + "T00:00:00");
+    if (isNaN(d.getTime()) || fmtDay(d) !== v) return "";
+    return v;
+  }
+
   // repeat: "once" | "daily" | "days" | "every" | "monthly". Older data without repeat falls back to daily/days.
   function normalizeSchedule(data) {
     var repeat = data.repeat || (data.daily ? "daily" : (normalizeDays(data.days).length ? "days" : "once"));
@@ -226,6 +235,11 @@
       return messages;
     }
 
+    // A task with a due date that is before today and still open
+    function isOverdue(t) {
+      return !!t.due && t.due < today() && !isDone(t);
+    }
+
     // Returns the new task, or null if the schedule is invalid.
     function addTask(data) {
       var schedule = normalizeSchedule(data);
@@ -238,6 +252,9 @@
         days: schedule.days,
         interval: schedule.interval,
         monthDay: schedule.monthDay,
+        due: normalizeDue(data.due),
+        note: String(data.note || "").trim().slice(0, 500),
+        myDay: !!data.myDay,
         createdDay: today(),
         finished: false,
         doneOn: null,
@@ -266,6 +283,9 @@
       t.days = schedule.days;
       t.interval = schedule.interval;
       t.monthDay = schedule.monthDay;
+      t.due = normalizeDue(data.due);
+      t.note = String(data.note || "").trim().slice(0, 500);
+      t.myDay = !!data.myDay;
       t.updatedAt = stamp();
       persist("tasks");
       emit();
@@ -530,6 +550,9 @@
           days: normalizeDays(t.days),
           interval: Number.isInteger(t.interval) && t.interval >= 2 && t.interval <= 30 ? t.interval : 0,
           monthDay: Number.isInteger(t.monthDay) && t.monthDay >= 1 && t.monthDay <= 31 ? t.monthDay : 0,
+          due: normalizeDue(t.due),
+          note: String(t.note || "").slice(0, 500),
+          myDay: !!t.myDay,
           createdDay: typeof t.createdDay === "string" ? t.createdDay : undefined,
           finished: !!t.finished,
           doneOn: typeof t.doneOn === "string" ? t.doneOn : null,
@@ -559,6 +582,7 @@
       currentStreak: currentStreak,
       addTask: addTask,
       updateTask: updateTask,
+      isOverdue: isOverdue,
       scheduledFor: scheduledFor,
       deleteTask: deleteTask,
       restoreTask: restoreTask,

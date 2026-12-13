@@ -790,6 +790,8 @@
     var nowStr = pad2(new Date().getHours()) + ":" + pad2(new Date().getMinutes());
     var late = !done && !!t.time && t.time < nowStr;
     if (late) li.classList.add("late");
+    var overdue = store.isOverdue(t);
+    if (overdue) li.classList.add("overdue");
     // Within the next half hour, the task is marked as coming up
     var soon = false;
     if (!done && !late && t.time) {
@@ -798,11 +800,13 @@
       soon = diff >= 0 && diff <= 30;
     }
     if (soon) li.classList.add("soon");
-    if (t.time) parts.push(t.time);
+    if (t.time) parts.push("⏰ " + t.time);
+    if (t.due) parts.push("📅 " + dueLabel(t.due));
     if (late) parts.push(tr("متأخرة"));
     if (soon) parts.push(tr("قريبًا"));
     var sched = scheduleLabel(t);
-    if (sched) parts.push(sched);
+    if (sched) parts.push("🔁 " + sched);
+    if (t.myDay) parts.push("☀ " + tr("My Day"));
     if (parts.length) {
       var meta = document.createElement("span");
       meta.className = "meta";
@@ -1041,12 +1045,42 @@
   var editingId = null;
   var sheetLastFocus = null;
 
+  var editMyDay = document.getElementById("editMyDay");
+  var editDue = document.getElementById("editDue");
+  var editNote = document.getElementById("editNote");
+  var editNoteBtn = document.getElementById("editNoteBtn");
+  var editRepeatBox = document.getElementById("editRepeatBox");
+  var editRepeatToggle = document.getElementById("editRepeatToggle");
+  var editRepeatLabel = document.getElementById("editRepeatLabel");
+  var editCreated = document.getElementById("editCreated");
+  var editTimeClear = document.getElementById("editTimeClear");
+  var editDueClear = document.getElementById("editDueClear");
+  var editRepeatClear = document.getElementById("editRepeatClear");
+
+  // Shows or hides the clear (×) buttons and the repeat label in the details sheet
+  function refreshEditRows() {
+    var rl = repeatText(editRepeat.get());
+    editRepeatLabel.textContent = rl || tr("لا يتكرر");
+    editRepeatClear.hidden = !rl;
+    editTimeClear.hidden = !editTime.value;
+    editDueClear.hidden = !editDue.value;
+  }
+
   function openSheet(t) {
     editingId = t.id;
     editText.value = t.text;
+    editMyDay.checked = !!t.myDay;
     editTime.value = t.time || "";
+    editDue.value = t.due || "";
+    editNote.value = t.note || "";
+    editNote.hidden = !t.note;
+    editNoteBtn.setAttribute("aria-expanded", String(!!t.note));
     var mode = t.daily ? "daily" : (t.days && t.days.length ? "days" : (t.interval >= 2 ? "every" : (t.monthDay >= 1 ? "monthly" : "once")));
     editRepeat.set(mode, t.days || [], t.interval, t.monthDay);
+    editRepeatBox.hidden = true;
+    editRepeatToggle.setAttribute("aria-expanded", "false");
+    editCreated.textContent = t.createdDay ? tr("أُنشئت في") + " " + dueLabel(t.createdDay) : "";
+    refreshEditRows();
     editError.hidden = true;
     // "Undo completion" appears only for a task that is already done
     document.getElementById("editUndoDone").hidden = !store.isDone(t);
@@ -1054,6 +1088,21 @@
     sheetEl.hidden = false;
     editCancel.focus();
   }
+
+  editRepeatToggle.addEventListener("click", function () {
+    editRepeatBox.hidden = !editRepeatBox.hidden;
+    editRepeatToggle.setAttribute("aria-expanded", String(!editRepeatBox.hidden));
+  });
+  editNoteBtn.addEventListener("click", function () {
+    editNote.hidden = !editNote.hidden;
+    editNoteBtn.setAttribute("aria-expanded", String(!editNote.hidden));
+    if (!editNote.hidden) editNote.focus();
+  });
+  document.getElementById("editTimeClear").addEventListener("click", function () { editTime.value = ""; refreshEditRows(); });
+  document.getElementById("editDueClear").addEventListener("click", function () { editDue.value = ""; refreshEditRows(); });
+  editRepeatClear.addEventListener("click", function () { editRepeat.set("once", []); refreshEditRows(); });
+  editForm.addEventListener("input", refreshEditRows);
+  editForm.addEventListener("change", refreshEditRows);
 
   // Undoing a completion happens here, in the details, never from the checkbox
   document.getElementById("editUndoDone").addEventListener("click", function () {
@@ -1086,7 +1135,10 @@
       repeat: rc.repeat,
       days: rc.days,
       interval: rc.interval,
-      monthDay: rc.monthDay
+      monthDay: rc.monthDay,
+      due: editDue.value,
+      note: editNote.value,
+      myDay: editMyDay.checked
     });
     if (!res.ok) {
       editError.textContent = tr(res.error);
@@ -1171,13 +1223,21 @@
       repeat: rc.repeat,
       days: rc.days,
       interval: rc.interval,
-      monthDay: rc.monthDay
+      monthDay: rc.monthDay,
+      due: composeState.due,
+      myDay: composeState.myDay
     });
     if (!task) { showBanner(tr("اختر يومًا واحدًا على الأقل.")); return; }
 
     el.text.value = "";
     el.time.value = "";
+    dueInput.value = "";
+    composeState.due = "";
+    composeState.myDay = false;
     addRepeat.set("once", []);
+    showPop(null);
+    composeTools.hidden = true;
+    refreshChips();
     el.text.focus();
   });
 
@@ -1435,28 +1495,122 @@
     });
   });
 
-  // Composer chips: show or hide the time field and the repeat options
-  var chipTime = document.getElementById("chipTime");
-  var chipRepeat = document.getElementById("chipRepeat");
-  var timeRow = document.getElementById("timeRow");
-  var repeatSeg = document.getElementById("repeatSeg");
-  chipTime.addEventListener("click", function () {
-    timeRow.hidden = !timeRow.hidden;
-    chipTime.setAttribute("aria-pressed", String(!timeRow.hidden));
-    if (!timeRow.hidden) el.time.focus();
-  });
-  chipRepeat.addEventListener("click", function () {
-    repeatSeg.hidden = !repeatSeg.hidden;
-    chipRepeat.setAttribute("aria-pressed", String(!repeatSeg.hidden));
+  /* ---------- Composer tools: appear as soon as a task is typed ---------- */
+  var composeTools = document.getElementById("composeTools");
+  var composePop = document.getElementById("composePop");
+  var myDayChip = document.getElementById("myDayChip");
+  var dueChip = document.getElementById("dueChip");
+  var remindChip = document.getElementById("remindChip");
+  var repeatChip = document.getElementById("repeatChip");
+  var dueInput = document.getElementById("dueInput");
+  var POPS = {
+    due: document.getElementById("popDue"),
+    remind: document.getElementById("popRemind"),
+    repeat: document.getElementById("popRepeat")
+  };
+  var composeState = { myDay: false, due: "" };
+  var openPop = null;
+
+  function ymd(d) { return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+  function addDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return ymd(d); }
+  function dueLabel(v) {
+    if (v === store.today()) return tr("اليوم");
+    if (v === addDays(1)) return tr("غدًا");
+    return v;
+  }
+  // Short text of the repeat choice, or "" when the task does not repeat
+  function repeatText(rc) {
+    if (rc.repeat === "once") return "";
+    return scheduleLabel({
+      daily: rc.repeat === "daily",
+      days: rc.repeat === "days" ? rc.days : [],
+      interval: rc.repeat === "every" ? rc.interval : 0,
+      monthDay: rc.repeat === "monthly" ? rc.monthDay : 0
+    });
+  }
+
+  function refreshChips() {
+    myDayChip.setAttribute("aria-pressed", String(composeState.myDay));
+    dueChip.textContent = composeState.due ? dueLabel(composeState.due) : tr("تاريخ الاستحقاق");
+    dueChip.setAttribute("aria-pressed", String(!!composeState.due));
+    remindChip.textContent = el.time.value || tr("ذكّرني");
+    remindChip.setAttribute("aria-pressed", String(!!el.time.value));
+    var rl = repeatText(addRepeat.get());
+    repeatChip.textContent = rl || tr("التكرار");
+    repeatChip.setAttribute("aria-pressed", String(!!rl));
+  }
+
+  // Opens one option panel at a time; a second tap on the same chip closes it
+  function showPop(name) {
+    openPop = name === openPop ? null : name;
+    Object.keys(POPS).forEach(function (k) { POPS[k].hidden = k !== openPop; });
+    composePop.hidden = !openPop;
+    [["due", dueChip], ["remind", remindChip], ["repeat", repeatChip]].forEach(function (pair) {
+      pair[1].setAttribute("aria-expanded", String(pair[0] === openPop));
+    });
+  }
+
+  el.text.addEventListener("input", function () {
+    var has = el.text.value.trim().length > 0;
+    composeTools.hidden = !has;
+    if (!has) showPop(null);
   });
 
-  // Smart default: the first time the add field is focused, the time is set to the next full hour
-  el.text.addEventListener("focus", function () {
-    if (el.time.value) return;
-    var d = new Date();
-    d.setHours(d.getHours() + 1, 0, 0, 0);
-    el.time.value = pad2(d.getHours()) + ":00";
+  myDayChip.addEventListener("click", function () {
+    composeState.myDay = !composeState.myDay;
+    refreshChips();
   });
+  dueChip.addEventListener("click", function () { showPop("due"); });
+  remindChip.addEventListener("click", function () { showPop("remind"); });
+  repeatChip.addEventListener("click", function () { showPop("repeat"); });
+
+  POPS.due.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-due]");
+    if (!b) return;
+    var k = b.getAttribute("data-due");
+    composeState.due = k === "today" ? ymd(new Date()) : addDays(k === "tomorrow" ? 1 : 7);
+    dueInput.value = composeState.due;
+    showPop(null);
+    refreshChips();
+  });
+  dueInput.addEventListener("change", function () {
+    composeState.due = dueInput.value;
+    refreshChips();
+  });
+
+  POPS.remind.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-remind]");
+    if (!b) return;
+    var k = b.getAttribute("data-remind");
+    if (k === "hour") {
+      var d = new Date();
+      d.setHours(d.getHours() + 1, 0, 0, 0);
+      el.time.value = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    } else {
+      el.time.value = k;
+    }
+    showPop(null);
+    refreshChips();
+  });
+  el.time.addEventListener("change", refreshChips);
+
+  var PRESETS = {
+    once: function () { addRepeat.set("once", []); },
+    daily: function () { addRepeat.set("daily", []); },
+    weekdays: function () { addRepeat.set("days", [1, 2, 3, 4, 5]); },
+    weekly: function () { addRepeat.set("days", [new Date().getDay()]); },
+    monthly: function () { addRepeat.set("monthly", [], 0, new Date().getDate()); }
+  };
+  POPS.repeat.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-preset]");
+    if (!b) return;
+    PRESETS[b.getAttribute("data-preset")]();
+    showPop(null);
+    refreshChips();
+  });
+  // Custom choices (weekday, every N days, monthly day) update the chip too
+  composePop.addEventListener("click", refreshChips);
+  composePop.addEventListener("input", refreshChips);
 
   // Floating button: opens the add form on the tasks section and focuses the input.
   fab.addEventListener("click", function () {
@@ -1938,6 +2092,14 @@
   // Exact Arabic text on the page and its English counterpart
   var EN = {
     "مُذكّر يومي": "Daily Reminder",
+    "My Day": "My Day", "تاريخ الاستحقاق": "Due date", "ذكّرني": "Remind me", "التكرار": "Repeat",
+    "اليوم": "Today", "غدًا": "Tomorrow", "الأسبوع القادم": "Next week", "أو تاريخ محدد": "Or pick a date",
+    "بعد ساعة": "In one hour", "9:00 صباحًا": "9:00 AM", "6:00 مساءً": "6:00 PM", "أو وقت محدد": "Or pick a time",
+    "مرة واحدة": "Once", "يوميًا": "Daily", "أيام العمل": "Weekdays", "أسبوعيًا": "Weekly", "شهريًا": "Monthly",
+    "مخصص": "Custom", "لا يتكرر": "Does not repeat", "أضف إلى يومي": "Add to My Day",
+    "+ أضف ملاحظة": "+ Add note", "أُنشئت في": "Created on", "إلغاء الإتمام": "Undo completion",
+    "حذف المهمة": "Delete task", "إزالة التكرار": "Remove repeat", "إزالة التذكير": "Remove reminder",
+    "إزالة تاريخ الاستحقاق": "Remove due date", "متأخرة": "Late", "قريبًا": "Soon",
     "تركيز": "Focus", "قفل": "Lock", "استماع": "Listen", "ابدأ يومي": "Start my day",
     "إنجاز اليوم": "Today's progress",
     "ماذا تريد أن تنجز؟": "What do you want to get done?",
