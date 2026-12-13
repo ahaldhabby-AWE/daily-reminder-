@@ -207,7 +207,7 @@ h1 {
 form.add {
   display: grid;
   gap: 10px;
-  margin: 18px 0 8px;
+  margin: 4px 0 14px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -319,7 +319,7 @@ li.task.leaving { animation: slideOutLeft .23s ease both; pointer-events: none; 
   border-radius: 18px 18px 0 0;
   padding: 10px 20px calc(20px + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -10px 30px rgba(0, 0, 0, .18);
-  animation: sheetUp .32s cubic-bezier(.2, .8, .3, 1) both;
+  animation: sheetUp .5s var(--spring) both;
 }
 .grip {
   width: 44px;
@@ -700,7 +700,7 @@ li.task.done .text { text-decoration: line-through; color: var(--done); }
 /* Each section rises in after it is shown, like the opening of the reference */
 /* Cards start scattered and gather into place, one after another (set up in app.js) */
 .page:not([hidden]) > * {
-  animation: gather .9s cubic-bezier(.2, .8, .2, 1) both;
+  animation: gather .9s var(--spring) both;
   animation-delay: var(--gd, 0s);
 }
 /* Hidden until the opening screen leaves, so the gathering is visible */
@@ -1154,4 +1154,36 @@ html[data-time="night"] body::before {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--fg);
   cursor: pointer;
+}
+
+/* Hidden means hidden, even where a component sets its own display */
+[hidden] { display: none !important; }
+
+/* Landscape phones: use the width, with the add form and progress on the left and the list on the right */
+@media (orientation: landscape) and (max-height: 560px) {
+  .wrap { max-width: 980px; }
+  #page-tasks:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 14px;
+    align-items: start;
+  }
+  #page-tasks > * { grid-column: 1; min-width: 0; }
+  #page-tasks > .list { grid-column: 2; grid-row: 1 / span 8; margin-top: 0; }
+  #page-tasks > .quick-search, #page-tasks > .first-task { grid-column: 1; }
+}
+
+/* Swipe feedback on a task: a soft colour behind the row shows what letting go will do */
+li.task { transition: background-color .2s ease; }
+li.task.swipe-done { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+li.task.swipe-later { background: color-mix(in srgb, #c0703a 18%, var(--surface)); }
+
+/* Touch targets are at least 44px tall, as recommended for comfortable tapping */
+.icon-btn, .btn, .btn-ghost, .tab { min-height: 44px; }
+
+/* Spring-like easing: a small overshoot that settles, built into CSS with no library.
+   Browsers without linear() fall back to the plain easing below. */
+:root {
+  --spring: cubic-bezier(.2, .8, .3, 1);
+  --spring: linear(0.000 0.0%, 0.079 4.2%, 0.267 8.3%, 0.499 12.5%, 0.725 16.7%, 0.914 20.8%, 1.051 25.0%, 1.133 29.2%, 1.167 33.3%, 1.164 37.5%, 1.136 41.7%, 1.098 45.8%, 1.057 50.0%, 1.021 54.2%, 0.994 58.3%, 0.976 62.5%, 0.967 66.7%, 0.965 70.8%, 0.969 75.0%, 0.975 79.2%, 0.982 83.3%, 0.989 87.5%, 0.994 91.7%, 0.998 95.8%, 1.000 100.0%);
 }

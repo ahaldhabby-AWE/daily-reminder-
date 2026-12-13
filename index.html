@@ -38,11 +38,43 @@
 
     <!-- Section 1: daily tasks -->
     <section class="page" id="page-tasks" data-page="tasks" aria-label="المهام">
+      <!-- Add a task: the first thing on the page -->
+      <form class="add" id="form">
+        <input type="text" id="text" placeholder="ماذا تريد أن تنجز؟" maxlength="120" required>
+        <div class="row">
+          <input type="time" id="time" aria-label="وقت المهمة">
+          <button class="btn" type="submit">أضف</button>
+        </div>
+        <!-- Repeat options are kept in the code but hidden here; they still appear when editing a task -->
+        <div class="seg repeat-seg" id="repeatSeg" role="group" aria-label="التكرار" hidden>
+          <button type="button" data-repeat="once" aria-pressed="true">مرة واحدة</button>
+          <button type="button" data-repeat="daily" aria-pressed="false">يوميًا</button>
+          <button type="button" data-repeat="days" aria-pressed="false">أيام محددة</button>
+          <button type="button" data-repeat="every" aria-pressed="false">كل عدة أيام</button>
+          <button type="button" data-repeat="monthly" aria-pressed="false">شهريًا</button>
+        </div>
+        <div class="weekdays" id="weekdays" hidden>
+          <button type="button" data-day="0" aria-pressed="false">الأحد</button>
+          <button type="button" data-day="1" aria-pressed="false">الاثنين</button>
+          <button type="button" data-day="2" aria-pressed="false">الثلاثاء</button>
+          <button type="button" data-day="3" aria-pressed="false">الأربعاء</button>
+          <button type="button" data-day="4" aria-pressed="false">الخميس</button>
+          <button type="button" data-day="5" aria-pressed="false">الجمعة</button>
+          <button type="button" data-day="6" aria-pressed="false">السبت</button>
+        </div>
+        <div class="repeat-extra" id="everyBox" hidden>
+          <label>كل <input type="number" id="everyN" min="2" max="30" value="3" inputmode="numeric"> أيام</label>
+        </div>
+        <div class="repeat-extra" id="monthlyBox" hidden>
+          <label>يوم <input type="number" id="monthDay" min="1" max="31" value="1" inputmode="numeric"> من كل شهر</label>
+        </div>
+      </form>
+
       <div class="task-actions">
-        <button class="icon-btn" id="startDayBtn" type="button">ابدأ يومي</button>
-        <button class="icon-btn" id="focusBtn" type="button">تركيز</button>
-        <button class="icon-btn" id="lockBtn" type="button">قفل</button>
-        <button class="icon-btn" id="speakBtn" type="button" aria-label="اقرأ مهام اليوم">استماع</button>
+        <button class="icon-btn" id="startDayBtn" type="button" hidden>ابدأ يومي</button>
+        <button class="icon-btn" id="focusBtn" type="button" hidden>تركيز</button>
+        <button class="icon-btn" id="lockBtn" type="button" hidden>قفل</button>
+        <button class="icon-btn" id="speakBtn" type="button" aria-label="اقرأ مهام اليوم" hidden>استماع</button>
         <button class="icon-btn" id="searchBtn" type="button" aria-label="بحث سريع">بحث</button>
       </div>
 
@@ -53,7 +85,7 @@
 
       <section class="first-task" id="firstTask" hidden></section>
 
-      <section class="card mood" aria-labelledby="moodQ">
+      <section class="card mood" aria-labelledby="moodQ" hidden>
         <p class="mood-q" id="moodQ">كيف تشعر اليوم؟</p>
         <div class="mood-row">
           <button type="button" data-mood="1" aria-label="متعب جدًا">😞</button>
@@ -82,35 +114,6 @@
         <p class="motivation" id="motivation"></p>
       </section>
 
-      <form class="add" id="form">
-        <input type="text" id="text" placeholder="ماذا تريد أن تنجز؟" maxlength="120" required>
-        <div class="row">
-          <input type="time" id="time" aria-label="وقت المهمة">
-          <button class="btn" type="submit">أضف</button>
-        </div>
-        <div class="seg repeat-seg" id="repeatSeg" role="group" aria-label="التكرار">
-          <button type="button" data-repeat="once" aria-pressed="true">مرة واحدة</button>
-          <button type="button" data-repeat="daily" aria-pressed="false">يوميًا</button>
-          <button type="button" data-repeat="days" aria-pressed="false">أيام محددة</button>
-          <button type="button" data-repeat="every" aria-pressed="false">كل عدة أيام</button>
-          <button type="button" data-repeat="monthly" aria-pressed="false">شهريًا</button>
-        </div>
-        <div class="weekdays" id="weekdays" hidden>
-          <button type="button" data-day="0" aria-pressed="false">الأحد</button>
-          <button type="button" data-day="1" aria-pressed="false">الاثنين</button>
-          <button type="button" data-day="2" aria-pressed="false">الثلاثاء</button>
-          <button type="button" data-day="3" aria-pressed="false">الأربعاء</button>
-          <button type="button" data-day="4" aria-pressed="false">الخميس</button>
-          <button type="button" data-day="5" aria-pressed="false">الجمعة</button>
-          <button type="button" data-day="6" aria-pressed="false">السبت</button>
-        </div>
-        <div class="repeat-extra" id="everyBox" hidden>
-          <label>كل <input type="number" id="everyN" min="2" max="30" value="3" inputmode="numeric"> أيام</label>
-        </div>
-        <div class="repeat-extra" id="monthlyBox" hidden>
-          <label>يوم <input type="number" id="monthDay" min="1" max="31" value="1" inputmode="numeric"> من كل شهر</label>
-        </div>
-      </form>
 
       <div class="templates">
         <button type="button" class="btn-ghost" data-template="morning">أضف روتين الصباح</button>
@@ -292,6 +295,7 @@
       <details class="card group">
         <summary><span class="group-title">البيانات</span><span class="chev" aria-hidden="true"></span></summary>
         <div class="group-body">
+        <p class="motivation" id="loadStat"></p>
         <div class="actions-row">
           <button type="button" class="btn-ghost" id="exportBtn">تصدير نسخة احتياطية</button>
           <button type="button" class="btn-ghost" id="exportSettingsBtn">تصدير الإعدادات وحدها</button>
@@ -399,8 +403,9 @@
         <p class="note error" id="editError" role="alert" hidden></p>
         <div class="sheet-actions">
           <button type="submit" class="btn" id="editSave">حفظ</button>
-          <button type="button" class="btn-ghost" id="editCancel">إلغاء</button>
-          <button type="button" class="btn-ghost danger" id="editDelete">حذف</button>
+          <button type="button" class="btn-ghost" id="editCancel">إغلاق</button>
+          <button type="button" class="btn-ghost" id="editUndoDone" hidden>إلغاء الإتمام</button>
+          <button type="button" class="btn-ghost danger" id="editDelete">حذف المهمة</button>
         </div>
       </form>
     </div>

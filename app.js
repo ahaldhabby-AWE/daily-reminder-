@@ -4,7 +4,7 @@
 
   var CHECK_EVERY_MS = 60 * 1000;
   var BANNER_MS = 20 * 1000;
-  var UNDO_MS = 6 * 1000;
+  var UNDO_MS = 5 * 1000;
   var MOTIVATIONS = [
     "الإنجاز الصغير اليوم أفضل من خطة كبيرة لا تبدأ.",
     "ابدأ بالمهمة الأسهل، وسيتبعها الباقي.",
@@ -101,6 +101,14 @@
   function showUndo(task) {
     pendingUndo = task;
     el.undoText.textContent = "تم حذف «" + task.text + "».";
+    el.undo.hidden = false;
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(hideUndo, UNDO_MS);
+  }
+  // A reversible action (complete, postpone) gets the same five-second undo bar
+  function showUndoAction(text, undoFn) {
+    pendingUndo = { undo: undoFn };
+    el.undoText.textContent = text;
     el.undo.hidden = false;
     clearTimeout(undoTimer);
     undoTimer = setTimeout(hideUndo, UNDO_MS);
@@ -623,6 +631,8 @@
     document.body.appendChild(menu);
   }
 
+  // Set when a task was dragged sideways, so that gesture is not also read as a tap or a section swipe
+  var swipeJustEnded = false;
   var lastDone = null;
   function tweenCount(from, to, total) {
     if (motionOff()) { el.count.textContent = to + " من " + total; return; }
@@ -749,11 +759,14 @@
     check.textContent = done ? "✓" : "";
     check.addEventListener("click", function () {
       var wasDone = store.isDone(t);
+      // A finished task is not unchecked from the checkbox; the details sheet handles undo
+      if (wasDone) { openSheet(t); return; }
       function apply() {
         lastToggledId = t.id;
         var before = doneRatio();
         if (!wasDone) { sound("done"); pulseCount(); flyStar(check); buzz(15); }
         var messages = store.toggleDone(t.id);
+        if (!wasDone) showUndoAction(tr("تم إنجاز المهمة."), function () { store.toggleDone(t.id); });
         if (!wasDone && !messages.length) {
           var pick = Math.floor(Math.random() * ENCOURAGE.length);
           messages = [lang === "en" ? ENCOURAGE_EN[pick] : ENCOURAGE[pick]];
@@ -869,6 +882,68 @@
       }
     }, true);
 
+    // Sideways drag on a task: right completes it, left postpones it. Up and down still scroll the list.
+    var dragStartX = 0;
+    var dragging = false;
+    var dragActive = false;
+    li.addEventListener("pointerdown", function (e) {
+      if (e.button !== 0 || (e.target.closest && e.target.closest("button"))) return;
+      dragStartX = e.clientX;
+      dragging = true;
+      dragActive = false;
+    });
+    li.addEventListener("pointermove", function (e) {
+      if (!dragging) return;
+      var dx = e.clientX - dragStartX;
+      if (!dragActive && Math.abs(dx) > 12) {
+        dragActive = true;
+        clearTimeout(pressTimer);
+        try { li.setPointerCapture(e.pointerId); } catch (err) { /* not needed */ }
+      }
+      if (dragActive) {
+        var shown = Math.max(-120, Math.min(120, dx));
+        li.style.transform = "translateX(" + shown + "px)";
+        li.classList.toggle("swipe-done", dx > 0);
+        li.classList.toggle("swipe-later", dx < 0);
+      }
+    });
+    function endDrag(e) {
+      if (!dragging) return;
+      dragging = false;
+      li.classList.remove("swipe-done", "swipe-later");
+      if (!dragActive) return;
+      var dx = e.clientX - dragStartX;
+      li.style.transform = "";
+      swipeJustEnded = true;
+      if (dx > 90 && !store.isDone(t)) {
+        var msgs = store.toggleDone(t.id);
+        sound("done");
+        buzz(15);
+        if (msgs.length) showBanner(msgs.join(" · "));
+        showUndoAction(tr("تم إنجاز المهمة."), function () { store.toggleDone(t.id); });
+      } else if (dx < -90) {
+        var previousHide = t.hideUntil;
+        store.postpone(t.id);
+        sound("postpone");
+        buzz(12);
+        showUndoAction(tr("تم تأجيل المهمة إلى الغد."), function () { store.unpostpone(t.id, previousHide); });
+      }
+    }
+    li.addEventListener("pointerup", endDrag);
+    li.addEventListener("pointercancel", function () {
+      dragging = false;
+      li.style.transform = "";
+      li.classList.remove("swipe-done", "swipe-later");
+    });
+    // A drag should not also count as a tap on the task
+    li.addEventListener("click", function (e) {
+      if (swipeJustEnded) {
+        swipeJustEnded = false;
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    }, true);
+
     li.appendChild(check);
     li.appendChild(body);
     li.appendChild(actions);
@@ -973,10 +1048,21 @@
     var mode = t.daily ? "daily" : (t.days && t.days.length ? "days" : (t.interval >= 2 ? "every" : (t.monthDay >= 1 ? "monthly" : "once")));
     editRepeat.set(mode, t.days || [], t.interval, t.monthDay);
     editError.hidden = true;
+    // "Undo completion" appears only for a task that is already done
+    document.getElementById("editUndoDone").hidden = !store.isDone(t);
     sheetLastFocus = document.activeElement;
     sheetEl.hidden = false;
     editCancel.focus();
   }
+
+  // Undoing a completion happens here, in the details, never from the checkbox
+  document.getElementById("editUndoDone").addEventListener("click", function () {
+    if (!editingId) return;
+    var messages = store.toggleDone(editingId);
+    closeSheet();
+    if (messages.length) showBanner(messages.join(" · "));
+    sound("postpone");
+  });
 
   function closeSheet() {
     sheetEl.hidden = true;
@@ -1096,9 +1182,19 @@
   });
 
   el.undoBtn.addEventListener("click", function () {
-    if (pendingUndo) store.restoreTask(pendingUndo);
+    if (pendingUndo && pendingUndo.undo) pendingUndo.undo();
+    else if (pendingUndo) store.restoreTask(pendingUndo);
     hideUndo();
   });
+
+  // A simple speed check: how long the page took to become ready on this device
+  (function () {
+    try {
+      var nav = performance.getEntriesByType("navigation")[0];
+      var box = document.getElementById("loadStat");
+      if (nav && box) box.textContent = "وقت تجهيز الصفحة الأخير: " + Math.round(nav.domContentLoadedEventEnd) + " ms";
+    } catch (e) { /* not supported here */ }
+  })();
 
   var settings = store.snapshot().settings;
   el.remind.checked = !!settings.remind;
@@ -1288,7 +1384,15 @@
     });
   }
 
+  // Where the browser supports it, section changes cross-fade smoothly; otherwise they switch at once
+  function withTransition(change) {
+    if (document.startViewTransition && !motionOff()) document.startViewTransition(change);
+    else change();
+  }
   function showTab(name) {
+    withTransition(function () { showTabNow(name); });
+  }
+  function showTabNow(name) {
     if (TABS.indexOf(name) === -1) name = "tasks";
     // Slide toward the side of the new section: right for later tabs, left for earlier ones.
     var dir = TABS.indexOf(name) >= TABS.indexOf(currentTab) ? 1 : -1;
@@ -1329,6 +1433,14 @@
       writeUi(ui);
       applyTheme();
     });
+  });
+
+  // Smart default: the first time the add field is focused, the time is set to the next full hour
+  el.text.addEventListener("focus", function () {
+    if (el.time.value) return;
+    var d = new Date();
+    d.setHours(d.getHours() + 1, 0, 0, 0);
+    el.time.value = pad2(d.getHours()) + ":00";
   });
 
   // Floating button: opens the add form on the tasks section and focuses the input.
@@ -1713,6 +1825,8 @@
     touchY = e.touches[0].clientY;
   }, { passive: true });
   mainEl.addEventListener("touchend", function (e) {
+    // A sideways drag on a task is not a section change
+    if (swipeJustEnded) { swipeJustEnded = false; touchX = null; return; }
     if (touchX === null) return;
     var dx = e.changedTouches[0].clientX - touchX;
     var dy = e.changedTouches[0].clientY - touchY;

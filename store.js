@@ -306,6 +306,17 @@
       return t;
     }
 
+    // Undoes a postpone by restoring the earlier hideUntil value
+    function unpostpone(id, previous) {
+      var t = find(id);
+      if (!t) return null;
+      t.hideUntil = previous;
+      t.updatedAt = stamp();
+      persist("tasks");
+      emit();
+      return t;
+    }
+
     // Returns the reward messages earned by this completion (empty when un-completing).
     function toggleDone(id) {
       var t = find(id);
@@ -552,6 +563,7 @@
       deleteTask: deleteTask,
       restoreTask: restoreTask,
       postpone: postpone,
+      unpostpone: unpostpone,
       toggleDone: toggleDone,
       mergeRemote: mergeRemote,
       setSetting: setSetting,
