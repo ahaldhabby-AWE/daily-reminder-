@@ -1,0 +1,641 @@
+/* UI only: renders Store state and forwards user actions to it. */
+(function () {
+  "use strict";
+
+  var CHECK_EVERY_MS = 60 * 1000;
+  var BANNER_MS = 20 * 1000;
+  var UNDO_MS = 6 * 1000;
+  var MOTIVATIONS = [
+    "الإنجاز الصغير اليوم أفضل من خطة كبيرة لا تبدأ.",
+    "ابدأ بالمهمة الأسهل، وسيتبعها الباقي.",
+    "لا تحتاج إلى يوم مثالي، تحتاج إلى مهمة واحدة تنجزها.",
+    "الاستمرار أهم من السرعة.",
+    "كل علامة صح تبني عادة أقوى من الأمس.",
+    "خذ نفسًا، ثم أنجز المهمة التالية فقط.",
+    "تقدمك اليوم يُرى حتى لو كان بسيطًا.",
+    "لا تقارن يومك بيوم غيرك، قارنه بأمسك."
+  ];
+
+  var storage = null;
+  try { storage = window.localStorage; } catch (e) { storage = null; }
+
+  var store = Store.createStore({
+    storage: storage || undefined,
+    clock: function () { return new Date(); }
+  });
+  store.load();
+
+  function $(id) { return document.getElementById(id); }
+  var el = {
+    date: $("date"),
+    list: $("list"),
+    form: $("form"),
+    text: $("text"),
+    time: $("time"),
+    daily: $("daily"),
+    count: $("count"),
+    bar: $("bar"),
+    msg: $("msg"),
+    motivation: $("motivation"),
+    streak: $("streak"),
+    stickerCount: $("stickerCount"),
+    stickerRow: $("stickerRow"),
+    speakBtn: $("speakBtn"),
+    banner: $("banner"),
+    undo: $("undo"),
+    undoText: $("undoText"),
+    undoBtn: $("undoBtn"),
+    remind: $("remindSetting"),
+    speak: $("speakSetting"),
+    notify: $("notifySetting"),
+    exportBtn: $("exportBtn"),
+    importBtn: $("importBtn"),
+    importFile: $("importFile"),
+    installBtn: $("installBtn"),
+    focusBtn: $("focusBtn"),
+    focusPanel: $("focusPanel"),
+    focusTask: $("focusTask"),
+    focusTime: $("focusTime"),
+    focusMode: $("focusMode"),
+    focusStart: $("focusStart"),
+    focusDone: $("focusDone"),
+    focusNext: $("focusNext"),
+    focusClose: $("focusClose"),
+    reportTotal: $("reportTotal"),
+    chart: $("chart"),
+    reportMeta: $("reportMeta"),
+    challengeTitle: $("challengeTitle"),
+    challengeCount: $("challengeCount"),
+    challengeBar: $("challengeBar"),
+    lockBtn: $("lockBtn"),
+    lockPanel: $("lockPanel"),
+    lockTime: $("lockTime"),
+    lockWarn: $("lockWarn"),
+    lockTask: $("lockTask"),
+    lockDoneTask: $("lockDoneTask"),
+    lockEmergencyBtn: $("lockEmergencyBtn"),
+    lockEmergency: $("lockEmergency"),
+    lockReason: $("lockReason"),
+    lockTapBtn: $("lockTapBtn"),
+    lockConfirm: $("lockConfirm")
+  };
+
+  var lastToggledId = null; // lets the check that was just tapped play its small animation
+  var bannerTimer = null;
+  var undoTimer = null;
+  var pendingUndo = null;
+  var deferredInstall = null;
+
+  /* ---------- Banner and undo ---------- */
+  function showBanner(text) {
+    el.banner.textContent = text;
+    el.banner.hidden = false;
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(hideBanner, BANNER_MS);
+  }
+  function hideBanner() {
+    clearTimeout(bannerTimer);
+    el.banner.hidden = true;
+  }
+
+  function showUndo(task) {
+    pendingUndo = task;
+    el.undoText.textContent = "تم حذف «" + task.text + "».";
+    el.undo.hidden = false;
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(hideUndo, UNDO_MS);
+  }
+  function hideUndo() {
+    clearTimeout(undoTimer);
+    pendingUndo = null;
+    el.undo.hidden = true;
+  }
+
+  /* ---------- Voice and system notifications ---------- */
+  function speak(text) {
+    if (!("speechSynthesis" in window)) return false;
+    try {
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = "ar-SA";
+      u.rate = 0.95;
+      window.speechSynthesis.speak(u);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Shows a system notification only while the page is in the background.
+  function notify(title, body) {
+    if (!store.snapshot().settings.notify || !document.hidden) return;
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    try {
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.ready.then(function (reg) {
+          reg.showNotification(title, { body: body, icon: "icon.svg", tag: "daily-reminder", lang: "ar", dir: "rtl" });
+        }).catch(function () {});
+      } else {
+        new Notification(title, { body: body, icon: "icon.svg" });
+      }
+    } catch (e) { /* notifications blocked */ }
+  }
+
+  /* ---------- Timers ---------- */
+  function tick() {
+    if (store.reminderDue()) {
+      var msg = "لا تنسَ أعمالك اليومية.";
+      showBanner(msg);
+      notify("مُذكّر يومي", msg);
+      if (store.snapshot().settings.speak) speak(msg);
+    }
+    var late = store.nextLateTask();
+    if (late) {
+      var lateMsg = "تأخرت على: " + late.text + ". يمكنك إنجازها أو ترحيلها إلى الغد من القائمة.";
+      showBanner(lateMsg);
+      notify("مُذكّر يومي", lateMsg);
+    }
+  }
+
+  /* ---------- Weekly report and challenge ---------- */
+  function renderReport() {
+    var r = store.weeklyReport();
+    el.reportTotal.textContent = r.total + " مهمة منجزة خلال 7 أيام";
+
+    var max = 1;
+    r.days.forEach(function (d) { if (d.count > max) max = d.count; });
+
+    el.chart.textContent = "";
+    r.days.forEach(function (d) {
+      var col = document.createElement("div");
+      col.className = "bar-col";
+
+      var area = document.createElement("div");
+      area.className = "bar-area";
+      var fill = document.createElement("div");
+      fill.className = "bar-fill";
+      fill.style.height = (d.count / max) * 100 + "%";
+      fill.title = d.count + " مهام";
+      area.appendChild(fill);
+
+      var label = document.createElement("span");
+      label.className = "bar-label";
+      label.textContent = new Date(d.day + "T00:00:00").toLocaleDateString("ar", { weekday: "short" });
+
+      col.appendChild(area);
+      col.appendChild(label);
+      el.chart.appendChild(col);
+    });
+
+    el.reportMeta.textContent = "أفضل سلسلة: " + r.bestStreak + " يومًا" +
+      (r.bestDay ? " · أنشط يوم: " + r.bestDay.count + " مهام" : "");
+
+    var c = store.challengeStatus();
+    el.challengeTitle.textContent = c.title;
+    el.challengeCount.textContent = c.met + " من " + c.target + " أيام";
+    el.challengeBar.style.width = (c.met / c.target) * 100 + "%";
+  }
+
+  /* ---------- Focus mode: 25 minutes of work, 5 of rest ---------- */
+  var WORK_SECONDS = 25 * 60;
+  var BREAK_SECONDS = 5 * 60;
+  var focusState = { running: false, mode: "work", left: WORK_SECONDS, index: 0, timer: null };
+
+  function pad2(n) { return String(n).padStart(2, "0"); }
+
+  function focusTask() {
+    var list = store.pendingTasks();
+    if (!list.length) return null;
+    return list[focusState.index % list.length];
+  }
+
+  function renderFocus() {
+    if (el.focusPanel.hidden) return;
+    var t = focusTask();
+    el.focusTask.textContent = t ? t.text : "لا توجد مهمة متبقية. أحسنت!";
+    el.focusDone.disabled = !t;
+    el.focusNext.disabled = !t || store.pendingTasks().length < 2;
+    el.focusTime.textContent = pad2(Math.floor(focusState.left / 60)) + ":" + pad2(focusState.left % 60);
+    el.focusMode.textContent = focusState.mode === "work" ? "وقت العمل" : "استراحة";
+    el.focusStart.textContent = focusState.running ? "إيقاف مؤقت" : "ابدأ";
+  }
+
+  function stopFocus() {
+    focusState.running = false;
+    clearInterval(focusState.timer);
+    focusState.timer = null;
+  }
+
+  function focusTick() {
+    focusState.left--;
+    if (focusState.left <= 0) {
+      focusState.mode = focusState.mode === "work" ? "break" : "work";
+      focusState.left = focusState.mode === "work" ? WORK_SECONDS : BREAK_SECONDS;
+      var msg = focusState.mode === "break" ? "انتهى وقت العمل، خذ استراحة قصيرة." : "انتهت الاستراحة، عد للعمل.";
+      showBanner(msg);
+      notify("مُذكّر يومي", msg);
+    }
+    renderFocus();
+  }
+
+  function toggleFocusTimer() {
+    if (focusState.running) {
+      stopFocus();
+    } else {
+      focusState.running = true;
+      focusState.timer = setInterval(focusTick, 1000);
+    }
+    renderFocus();
+  }
+
+  function openFocus() {
+    el.focusPanel.hidden = false;
+    renderFocus();
+  }
+
+  function closeFocus() {
+    stopFocus();
+    el.focusPanel.hidden = true;
+  }
+
+  el.focusBtn.addEventListener("click", openFocus);
+  el.focusClose.addEventListener("click", closeFocus);
+  el.focusStart.addEventListener("click", toggleFocusTimer);
+  el.focusNext.addEventListener("click", function () {
+    focusState.index++;
+    renderFocus();
+  });
+  el.focusDone.addEventListener("click", function () {
+    var t = focusTask();
+    if (!t) return;
+    focusState.index = 0;
+    var messages = store.toggleDone(t.id);
+    if (messages.length) showBanner(messages.join(" · "));
+    if (messages.some(function (m) { return m.indexOf("كأس") !== -1; })) confetti();
+    renderFocus();
+  });
+
+  /* ---------- Lock: blocks the app for a set time, unlocks early by finishing a task ---------- */
+  var emergencyTaps = 0;
+
+  function updateEmergency() {
+    var reasonOk = el.lockReason.value.trim().length >= 10;
+    el.lockTapBtn.textContent = "اضغط للتأكيد (" + emergencyTaps + " من 10)";
+    el.lockConfirm.disabled = !(reasonOk && emergencyTaps >= 10);
+  }
+
+  function renderLock() {
+    var s = store.lockStatus();
+    el.lockPanel.hidden = !s.active;
+    if (!s.active) {
+      emergencyTaps = 0;
+      el.lockReason.value = "";
+      el.lockEmergency.hidden = true;
+      return;
+    }
+    el.lockTime.textContent = pad2(Math.floor(s.left / 60)) + ":" + pad2(s.left % 60);
+    el.lockWarn.hidden = s.left > 120;
+    var t = store.pendingTasks()[0];
+    el.lockTask.textContent = t ? "المهمة التالية: " + t.text : "لا توجد مهام متبقية. انتظر انتهاء الوقت.";
+    el.lockDoneTask.disabled = !t;
+    updateEmergency();
+  }
+
+  function lockTick() {
+    store.expireLock();
+    renderLock();
+  }
+
+  el.lockBtn.addEventListener("click", function () {
+    if (store.lockStatus().active) {
+      showBanner("القفل مفعّل بالفعل.");
+      return;
+    }
+    var minutes = store.nextLockMinutes();
+    var ok = window.confirm("سيُقفل التطبيق لمدة " + minutes + " دقيقة. تستطيع فتحه مبكرًا بإنجاز مهمة واحدة. متابعة؟");
+    if (ok) store.startLock();
+  });
+
+  el.lockDoneTask.addEventListener("click", function () {
+    var t = store.pendingTasks()[0];
+    if (!t) return;
+    var messages = store.toggleDone(t.id);
+    if (messages.length) showBanner(messages.join(" · "));
+    if (messages.some(function (m) { return m.indexOf("كأس") !== -1; })) confetti();
+  });
+
+  el.lockEmergencyBtn.addEventListener("click", function () {
+    el.lockEmergency.hidden = !el.lockEmergency.hidden;
+  });
+
+  el.lockTapBtn.addEventListener("click", function () {
+    if (emergencyTaps < 10) emergencyTaps++;
+    updateEmergency();
+  });
+
+  el.lockReason.addEventListener("input", updateEmergency);
+
+  el.lockConfirm.addEventListener("click", function () {
+    var reason = el.lockReason.value.trim();
+    if (reason.length < 10 || emergencyTaps < 10) return;
+    store.endLock("emergency", reason);
+    showBanner("تم فتح القفل، وسجّلنا السبب.");
+  });
+
+  /* ---------- Celebration ---------- */
+  function confetti() {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    var colors = ["#2e6a4e", "#7dbd98", "#3d7f9a", "#f5d78e", "#f0a6ca", "#9ec5ff"];
+    var layer = document.createElement("div");
+    layer.className = "confetti";
+    layer.setAttribute("aria-hidden", "true");
+    for (var i = 0; i < 60; i++) {
+      var piece = document.createElement("i");
+      piece.style.left = (Math.random() * 100) + "%";
+      piece.style.background = colors[i % colors.length];
+      piece.style.animationDelay = (Math.random() * 0.3) + "s";
+      piece.style.setProperty("--dx", ((Math.random() - 0.5) * 160) + "px");
+      piece.style.setProperty("--rot", ((Math.random() * 720) - 360) + "deg");
+      layer.appendChild(piece);
+    }
+    document.body.appendChild(layer);
+    setTimeout(function () { layer.remove(); }, 2600);
+  }
+
+  /* ---------- Rendering ---------- */
+  function dayOfYear() {
+    var now = new Date();
+    var start = new Date(now.getFullYear(), 0, 0);
+    return Math.floor((now - start) / 86400000);
+  }
+
+  function render() {
+    var all = store.sortedTasks();
+    var doneCount = all.filter(function (t) { return store.isDone(t); }).length;
+    var total = all.length;
+
+    el.count.textContent = doneCount + " من " + total;
+    el.bar.style.width = (total ? (doneCount / total) * 100 : 0) + "%";
+
+    if (!total) el.msg.textContent = "أضف أول مهمة لليوم، ولتكن صغيرة.";
+    else if (doneCount === total) el.msg.textContent = "أنجزت كل ما خططت له اليوم. استحقيت الراحة.";
+    else if (doneCount === 0) el.msg.textContent = "ابدأ بأسهل مهمة، دقيقة واحدة تكفي.";
+    else el.msg.textContent = "أحسنت، واصل فأنت على الطريق.";
+
+    el.motivation.textContent = MOTIVATIONS[dayOfYear() % MOTIVATIONS.length];
+    var streak = store.currentStreak();
+    el.streak.textContent = "سلسلة الأيام: " + streak + (streak === 1 ? " يوم" : " يومًا");
+
+    renderStickers();
+    renderReport();
+
+    el.list.textContent = "";
+    if (!total) {
+      var empty = document.createElement("li");
+      empty.className = "empty";
+      empty.textContent = "لا توجد مهام بعد.";
+      el.list.appendChild(empty);
+    } else {
+      all.forEach(function (t) { el.list.appendChild(buildItem(t)); });
+    }
+    lastToggledId = null;
+  }
+
+  function renderStickers() {
+    var stickers = store.snapshot().progress.stickers;
+    el.stickerCount.textContent = stickers.length;
+    el.stickerRow.textContent = "";
+    if (!stickers.length) {
+      var p = document.createElement("p");
+      p.className = "note";
+      p.textContent = "أنجز مهمة لتحصل على أول ملصق.";
+      el.stickerRow.appendChild(p);
+      return;
+    }
+    stickers.slice().reverse().slice(0, 30).forEach(function (s) {
+      var span = document.createElement("span");
+      span.className = "sticker";
+      span.title = s.n + " · " + s.day;
+      span.textContent = s.e;
+      el.stickerRow.appendChild(span);
+    });
+  }
+
+  // Tasks animate in only the first time they appear, not on every re-render.
+  var seenIds = {};
+
+  function buildItem(t) {
+    var done = store.isDone(t);
+
+    var li = document.createElement("li");
+    li.className = "task" + (done ? " done" : "");
+    if (!seenIds[t.id]) {
+      seenIds[t.id] = true;
+      li.classList.add("enter");
+    }
+
+    var check = document.createElement("button");
+    check.type = "button";
+    check.className = "check" + (done && t.id === lastToggledId ? " pop" : "");
+    check.setAttribute("aria-pressed", String(done));
+    check.setAttribute("aria-label", done ? "إلغاء الإنجاز" : "تم الإنجاز");
+    check.textContent = done ? "✓" : "";
+    check.addEventListener("click", function () {
+      var wasDone = store.isDone(t);
+      lastToggledId = t.id;
+      var messages = store.toggleDone(t.id);
+      // Light haptic tap on phones that support it.
+      if (!wasDone && navigator.vibrate) {
+        try { navigator.vibrate(15); } catch (e) { /* not supported */ }
+      }
+      if (messages.length) showBanner(messages.join(" · "));
+      if (messages.some(function (m) { return m.indexOf("كأس") !== -1; })) confetti();
+    });
+
+    var body = document.createElement("div");
+    body.className = "text";
+    body.textContent = t.text;
+
+    var parts = [];
+    if (t.time) parts.push(t.time);
+    if (t.daily) parts.push("يومية");
+    if (parts.length) {
+      var meta = document.createElement("span");
+      meta.className = "meta";
+      meta.textContent = parts.join(" · ");
+      body.appendChild(meta);
+    }
+
+    var actions = document.createElement("div");
+    actions.className = "actions";
+
+    if (!done) {
+      var post = document.createElement("button");
+      post.type = "button";
+      post.className = "del";
+      post.textContent = "غدًا";
+      post.setAttribute("aria-label", "ترحيل المهمة إلى الغد");
+      post.addEventListener("click", function () {
+        store.postpone(t.id);
+        showBanner("تم ترحيل «" + t.text + "» إلى الغد.");
+      });
+      actions.appendChild(post);
+    }
+
+    var del = document.createElement("button");
+    del.type = "button";
+    del.className = "del";
+    del.setAttribute("aria-label", "حذف المهمة");
+    del.textContent = "حذف";
+    del.addEventListener("click", function () {
+      var removed = store.deleteTask(t.id);
+      if (removed) showUndo(removed);
+    });
+    actions.appendChild(del);
+
+    li.appendChild(check);
+    li.appendChild(body);
+    li.appendChild(actions);
+    return li;
+  }
+
+  /* ---------- Events ---------- */
+  el.form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var value = el.text.value.trim();
+    if (!value) { el.text.focus(); return; }
+
+    store.addTask({ text: value, time: el.time.value, daily: el.daily.checked });
+
+    el.text.value = "";
+    el.time.value = "";
+    el.daily.checked = false;
+    el.text.focus();
+  });
+
+  el.undoBtn.addEventListener("click", function () {
+    if (pendingUndo) store.restoreTask(pendingUndo);
+    hideUndo();
+  });
+
+  var settings = store.snapshot().settings;
+  el.remind.checked = !!settings.remind;
+  el.speak.checked = !!settings.speak;
+  el.notify.checked = !!settings.notify;
+
+  el.remind.addEventListener("change", function () {
+    store.setSetting("remind", el.remind.checked);
+    if (el.remind.checked) store.setSetting("lastReminder", Date.now()); // first reminder after 30 minutes
+    else hideBanner();
+  });
+
+  el.speak.addEventListener("change", function () {
+    store.setSetting("speak", el.speak.checked);
+  });
+
+  el.notify.addEventListener("change", function () {
+    if (!el.notify.checked) {
+      store.setSetting("notify", false);
+      return;
+    }
+    if (!("Notification" in window)) {
+      el.notify.checked = false;
+      showBanner("الإشعارات غير مدعومة في هذا المتصفح.");
+      return;
+    }
+    Notification.requestPermission().then(function (permission) {
+      var granted = permission === "granted";
+      el.notify.checked = granted;
+      store.setSetting("notify", granted);
+      showBanner(granted ? "تم تفعيل الإشعارات." : "لم تُمنح صلاحية الإشعارات من المتصفح.");
+    }).catch(function () {
+      el.notify.checked = false;
+      store.setSetting("notify", false);
+    });
+  });
+
+  el.speakBtn.addEventListener("click", function () {
+    if (!speak(store.spokenSummary())) {
+      showBanner("القراءة الصوتية غير مدعومة في هذا المتصفح.");
+    }
+  });
+
+  /* ---------- Backup ---------- */
+  el.exportBtn.addEventListener("click", function () {
+    var blob = new Blob([store.exportData()], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "daily-reminder-backup-" + Store.fmtDay(new Date()) + ".json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  });
+
+  el.importBtn.addEventListener("click", function () {
+    el.importFile.click();
+  });
+
+  el.importFile.addEventListener("change", function () {
+    var file = el.importFile.files && el.importFile.files[0];
+    el.importFile.value = "";
+    if (!file) return;
+    if (!window.confirm("الاستيراد سيستبدل مهامك وملصقاتك الحالية. هل تريد المتابعة؟")) return;
+
+    var reader = new FileReader();
+    reader.onload = function () {
+      var result = store.importData(String(reader.result));
+      showBanner(result.ok ? "تم استيراد " + result.count + " مهمة بنجاح." : result.error);
+    };
+    reader.onerror = function () { showBanner("تعذّر قراءة الملف."); };
+    reader.readAsText(file);
+  });
+
+  /* ---------- Install prompt (browsers that support it, mainly Android Chrome) ---------- */
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    deferredInstall = e;
+    el.installBtn.hidden = false;
+  });
+
+  el.installBtn.addEventListener("click", function () {
+    if (!deferredInstall) return;
+    deferredInstall.prompt();
+    deferredInstall.userChoice.then(function () {
+      deferredInstall = null;
+      el.installBtn.hidden = true;
+    });
+  });
+
+  window.addEventListener("appinstalled", function () {
+    el.installBtn.hidden = true;
+  });
+
+  el.banner.addEventListener("click", hideBanner);
+
+  /* ---------- Start ---------- */
+  el.date.textContent = new Date().toLocaleDateString("ar", {
+    weekday: "long",
+    day: "numeric",
+    month: "long"
+  });
+
+  store.subscribe(render);
+  store.subscribe(renderFocus);
+  store.subscribe(renderLock);
+  renderLock();
+  render();
+  tick();
+  setInterval(tick, CHECK_EVERY_MS);
+  setInterval(lockTick, 1000);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) tick();
+  });
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () { /* offline cache optional */ });
+    });
+  }
+})();

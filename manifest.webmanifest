@@ -1,0 +1,20 @@
+{
+  "name": "مُذكّر يومي",
+  "short_name": "مُذكّر",
+  "description": "قائمة مهام يومية مع تذكير وقراءة صوتية",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f4ef",
+  "theme_color": "#2e6a4e",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
